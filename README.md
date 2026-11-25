@@ -93,6 +93,12 @@ Available in **Workspace → Converters**:
 
 ---
 
+## Guides
+
+[Map editor](docs/map-editor.md) · [Map together](docs/map-together.md) · [Server items (`items.otb`, `items.xml`)](docs/server-items.md) · [AI agents (MCP)](docs/mcp.md) · [OTMAP format](docs/otmap.md) · [OTOBJ format](docs/otobj.md)
+
+---
+
 ## Development
 
 **Requirements:** Go 1.26+, Node 22+, and [`wails3`](https://v3.wails.io) CLI (`go install github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0`).
