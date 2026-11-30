@@ -124,6 +124,7 @@
 				uniqueId: Number(uniqueId) || 0,
 				inSelection,
 				containers,
+				creatures: true,
 				limit: 5000,
 			});
 			const title =
@@ -145,7 +146,7 @@
 					.filter((result) => !!result)
 					.map((result) => ({
 						pos: result.pos,
-						label: `${result.name} (${result.id})`,
+						label: result.creature ? result.name : `${result.name} (${result.id})`,
 						detail: result.detail,
 					})),
 			};
@@ -238,7 +239,7 @@
 				{:else}
 					<input
 						class="t-input"
-						placeholder="…or any item whose name contains"
+						placeholder="…or any item or creature whose name contains"
 						bind:value={name}
 						onkeydown={(event) => event.key === "Enter" && find()}
 					/>
