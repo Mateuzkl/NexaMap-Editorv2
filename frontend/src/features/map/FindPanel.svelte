@@ -2,7 +2,7 @@
 	import { errorMessage } from "../../lib/api";
 	import { toast } from "../../lib/state/app.svelte";
 	import { plural } from "../../lib/util/format";
-	import { MapService } from "../../lib/map/data/api";
+	import { MapService, type CreatureType } from "../../lib/map/data/api";
 	import { parseUint32ItemId } from "../../lib/map/data/items";
 	import { goTo, mapCommands } from "../../lib/map/view/commands";
 	import { edit, map } from "../../lib/map/state.svelte";
@@ -34,6 +34,8 @@
 	type FindMode = "item" | "client" | "sprite";
 	let findMode = $state<FindMode>("item");
 	let ids = $state<number[]>([]);
+	/** Creatures picked like the items: found by their whole name. */
+	let creatures = $state<CreatureType[]>([]);
 	let pick = $state(0);
 	let name = $state("");
 	let clientIdText = $state("");
@@ -65,12 +67,14 @@
 		if (preset.ids?.length) {
 			findMode = "item";
 			ids = [...preset.ids];
+			creatures = [];
 			name = "";
 			kind = "";
 		}
 		if (preset.kind) {
 			findMode = "item";
 			ids = [];
+			creatures = [];
 			name = "";
 			kind = preset.kind;
 		}
@@ -85,6 +89,7 @@
 		void map.results;
 		current = -1;
 	});
+	const picked = $derived(ids.length > 0 || creatures.length > 0);
 	const parsedClientId = $derived(parseUint32ItemId(clientIdText));
 	const parsedSpriteId = $derived(parseUint32ItemId(spriteIdText));
 	const canFind = $derived(
@@ -92,12 +97,16 @@
 			? parsedClientId.valid && parsedClientId.value > 0
 			: findMode === "sprite"
 				? parsedSpriteId.valid && parsedSpriteId.value > 0
-				: ids.length > 0 || !!name.trim() || !!kind || !!Number(actionId) || !!Number(uniqueId),
+				: picked || !!name.trim() || !!kind || !!Number(actionId) || !!Number(uniqueId),
 	);
 
 	function addId(id: number) {
 		if (id && !ids.includes(id)) ids = [...ids, id];
 		pick = 0;
+	}
+
+	function addCreature(creature: CreatureType) {
+		if (!creatures.some((other) => other.name === creature.name)) creatures = [...creatures, creature];
 	}
 
 	async function find() {
@@ -118,24 +127,30 @@
 				ids: serverIds,
 				clientId: findMode === "client" ? parsedClientId.value : 0,
 				spriteId: findMode === "sprite" ? parsedSpriteId.value : 0,
-				name: findMode === "item" && !ids.length ? name.trim() : "",
+				creatureNames: findMode === "item" ? creatures.map((creature) => creature.name) : [],
+				name: findMode === "item" && !picked ? name.trim() : "",
 				kind,
 				actionId: Number(actionId) || 0,
 				uniqueId: Number(uniqueId) || 0,
 				inSelection,
 				containers,
-				creatures: true,
+				creatures: findMode === "item",
 				limit: 5000,
 			});
+			const pickedCount = ids.length + creatures.length;
 			const title =
 				findMode === "client"
 					? `Client ID ${parsedClientId.value}`
 					: findMode === "sprite"
 						? `Sprite ID ${parsedSpriteId.value}`
-						: ids.length
-							? ids.length === 1
-								? map.items?.name(ids[0]) || `Item ${ids[0]}`
-								: `${ids.length} items`
+						: pickedCount
+							? pickedCount === 1
+								? (creatures[0]?.name ?? (map.items?.name(ids[0]) || `Item ${ids[0]}`))
+								: ids.length && creatures.length
+									? `${pickedCount} items and creatures`
+									: creatures.length
+										? `${pickedCount} creatures`
+										: `${pickedCount} items`
 							: name
 								? `“${name}”`
 								: (KINDS.find((option) => option.value === kind)?.label ?? "Found");
@@ -219,11 +234,28 @@
 				<ItemPicker
 					bind:value={pick}
 					allowUnlisted={true}
-					placeholder={ids.length ? "Add another item…" : "Item name or Server ID (1 - 4294967295)…"}
+					placeholder={picked
+						? "Add another item or creature…"
+						: "Item or creature name, or Server ID (1 - 4294967295)…"}
 					onchange={addId}
+					oncreature={addCreature}
 				/>
-				{#if ids.length}
+				{#if picked}
 					<div class="chips">
+						{#each creatures as creature (creature.name)}
+							<span class="chip" title={creature.npc ? "NPC" : "Monster"}
+								><ItemIcon
+									outfit={creature.outfit.lookItem ? 0 : creature.outfit.lookType}
+									id={creature.outfit.lookItem}
+									size={18}
+								/><span class="cn">{creature.name}</span><button
+									class="x"
+									title="Remove"
+									onclick={() => (creatures = creatures.filter((other) => other.name !== creature.name))}
+									><Icon name="close" size={10} /></button
+								></span
+							>
+						{/each}
 						{#each ids as id}
 							<span class="chip" title={String(id)}
 								><ItemIcon {id} size={18} /><span class="cn">{map.items?.name(id) || `ID ${id}`}</span
