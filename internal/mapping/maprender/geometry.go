@@ -407,7 +407,6 @@ func stackPattern(count int) (x, y int) {
 // creature emits a creature as the client draws it standing still, or a
 // square when it has no look or the client nothing to draw for it.
 func (b *geometryBuilder) creature(creature otmap.Creature, position tilePosition, anchorX, anchorY int) {
-	spriteSize := b.scene.SpriteSize
 	color := white
 	if creature.Selected {
 		color = white.scaled(selectedDim)
@@ -426,17 +425,21 @@ func (b *geometryBuilder) creature(creature otmap.Creature, position tilePositio
 	if b.quadCount > drawn {
 		return
 	}
-	marker := unknownCreatureColor
-	if creature.NPC {
-		marker = unknownNPCColor
-	}
-	markerSize := spriteSize / 2
-	b.rect(anchorX+markerSize/2, anchorY+markerSize/2, markerSize, markerSize, marker)
+	b.creatureMarker(creature.NPC, anchorX, anchorY)
 }
 
 func (b *geometryBuilder) hasItemLook(id uint32) bool {
 	itemType := b.scene.Items.Get32(id)
 	return itemType != nil && b.lookOf(thing.CategoryItem, itemType.EffectiveClientID()) != nil
+}
+
+func (b *geometryBuilder) creatureMarker(npc bool, anchorX, anchorY int) {
+	marker := unknownCreatureColor
+	if npc {
+		marker = unknownNPCColor
+	}
+	markerSize := b.scene.SpriteSize / 2
+	b.rect(anchorX+markerSize/2, anchorY+markerSize/2, markerSize, markerSize, marker)
 }
 
 func (b *geometryBuilder) outfit(look *thingLook, outfit materials.Outfit, direction, anchorX, anchorY int, color tint) {
