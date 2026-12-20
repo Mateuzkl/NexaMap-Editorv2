@@ -59,6 +59,7 @@ func (db *DB) ApplyClient(source ThingSource) {
 // provides (group, top order, blocking...).
 func applyThing(itemType *Type, clientThing *thing.Thing, all bool) {
 	applyClientOnly(itemType, clientThing)
+	applyTextFlags(itemType, &clientThing.Props)
 	if all {
 		applyServerFlags(itemType, &clientThing.Props)
 		applyServerGroup(itemType, &clientThing.Props)
@@ -104,6 +105,17 @@ func applyHookFlags(itemType *Type, props *thing.Properties) {
 	}
 }
 
+// applyTextFlags marks items with text, so that server ids offer the text of
+// the same items as client ids, whatever items.otb says.
+func applyTextFlags(itemType *Type, props *thing.Properties) {
+	if props.Writable || props.WritableOnce {
+		itemType.Flags |= FlagReadable
+	}
+	if props.Writable {
+		itemType.Flags |= FlagWritable
+	}
+}
+
 func applyServerFlags(itemType *Type, props *thing.Properties) {
 	set := func(on bool, flag Flags) {
 		if on {
@@ -123,8 +135,6 @@ func applyServerFlags(itemType *Type, props *thing.Properties) {
 	set(props.HookSouth, FlagHookSouth)
 	set(props.HookEast, FlagHookEast)
 	set(props.Rotatable, FlagRotatable)
-	set(props.Writable || props.WritableOnce, FlagReadable)
-	set(props.Writable, FlagWritable)
 	set(props.Container, FlagContainer)
 	set(props.FloorChange, FlagFloorChange)
 	set(props.HasElevation, FlagElevation)
