@@ -25,8 +25,8 @@ const noMap = () => map.activeId === null;
 const noSelection = () => !map.active?.selection;
 const noClient = () => !app.open;
 
-const generateRoom: MenuEntry = {
-	label: "Gerar sala na seleção…",
+const generateArea: MenuEntry = {
+	label: "Gerar área na seleção…",
 	action: () => {
 		if (map.roomBox) map.dialog = "room";
 		else toast("Em Selection Mode → Current Floor, arraste um retângulo de 5 a 128 tiles por lado.", "info");
@@ -186,7 +186,7 @@ export function mapMenus(): { label: string; items: MenuEntry[] }[] {
 					disabled: () => noSelection() && !map.roomBox,
 				},
 				"-",
-				generateRoom,
+				generateArea,
 				{
 					label: "Borderize Selection",
 					keys: keyLabel("borderize"),
@@ -297,7 +297,7 @@ export function mapMenus(): { label: string; items: MenuEntry[] }[] {
 					},
 					disabled: noMap,
 				},
-				generateRoom,
+				generateArea,
 				{
 					label: "Hunt Forge (Generate / Expand Hunt)…",
 					action: () => (map.dialog = "huntforge"),
@@ -421,7 +421,7 @@ export function mapContextMenu(position: Position, tileData: TileData | null, pi
 		{ label: `Inspect tile ${fmtPos(position)}`, action: () => mapCommands.inspect(position) },
 		{ label: "Copy position", action: () => copy(fmtPos(position)) },
 		{ label: "Play from here", keys: keyLabel("play"), action: () => mapCommands.play(position) },
-		generateRoom,
+		generateArea,
 		{
 			label: "Hunt Forge (Gerar / Expandir aqui)…",
 			action: () => {

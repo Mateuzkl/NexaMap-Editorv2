@@ -13,25 +13,37 @@ import (
 
 // RoomOptions pins a preview to the exact drag and map revision it came from.
 type RoomOptions struct {
-	Box        Rect   `json:"box"`
-	Rev        uint64 `json:"rev"`
-	Layout     string `json:"layout"`
-	Entrance   string `json:"entrance"`
-	Door       bool   `json:"door"`
-	Floor      uint32 `json:"floor"`
-	Wall       string `json:"wall"`
-	WallItem   uint32 `json:"wallItem"`
-	Pillar     uint32 `json:"pillar"`
-	Carpet     string `json:"carpet"`
-	Decoration uint32 `json:"decoration"`
+	Box          Rect     `json:"box"`
+	Rev          uint64   `json:"rev"`
+	Layout       string   `json:"layout"`
+	Seed         uint32   `json:"seed"`
+	Scale        int      `json:"scale"`
+	BorderStyle  string   `json:"borderStyle"`
+	Peak         bool     `json:"peak"`
+	DecoratePeak bool     `json:"decoratePeak"`
+	Density      int      `json:"density"`
+	Surface      string   `json:"surface"`
+	Massif       string   `json:"massif"`
+	Objects      []uint32 `json:"objects"`
+	Entrance     string   `json:"entrance"`
+	Door         bool     `json:"door"`
+	Floor        uint32   `json:"floor"`
+	Wall         string   `json:"wall"`
+	WallItem     uint32   `json:"wallItem"`
+	Pillar       uint32   `json:"pillar"`
+	Carpet       string   `json:"carpet"`
+	Decoration   uint32   `json:"decoration"`
 }
 
 type RoomMaterials struct {
-	Floor    uint32   `json:"floor"`
-	Pillar   uint32   `json:"pillar"`
-	Carpets  []string `json:"carpets"`
-	Walls    []string `json:"walls"`
-	WallItem uint32   `json:"wallItem"`
+	Floor    uint32              `json:"floor"`
+	Pillar   uint32              `json:"pillar"`
+	Carpets  []string            `json:"carpets"`
+	Surfaces []string            `json:"surfaces"`
+	Massifs  []string            `json:"massifs"`
+	Objects  map[string][]uint32 `json:"objects"`
+	Walls    []string            `json:"walls"`
+	WallItem uint32              `json:"wallItem"`
 }
 
 func roomFloor(t *otitems.Type) bool {
@@ -128,6 +140,7 @@ func (e *Editor) RoomMaterials() RoomMaterials {
 	if m.Floor == 0 {
 		m.Floor = cmp.Or(tiled, named, fallback)
 	}
+	e.areaMaterials(&m)
 	return m
 }
 
@@ -163,6 +176,9 @@ func (w *WallBrush) roomPiece(mask int) uint16 {
 
 type RoomPlan struct {
 	Tiles           []TileSpec
+	Additions       []TileSpec
+	Borders         int
+	borderEdits     []areaBorderEdit
 	Entrance        string
 	DoorID          uint32
 	Replaced        int
@@ -202,6 +218,40 @@ func (e *Editor) PlanRoom(o RoomOptions) (RoomPlan, error) {
 	if x1 >= int(e.Map.Width) || y1 >= int(e.Map.Height) {
 		return p, errors.New("A seleção ultrapassa os limites do mapa.")
 	}
+	if o.Density < 0 || o.Density > 100 || len(o.Objects) > 64 {
+		return p, errors.New("Use de 0 a 100% de decoração e no máximo 64 objetos.")
+	}
+	for _, id := range o.Objects {
+		if !e.areaObject(e.itemType(id)) {
+			return p, fmt.Errorf("O item %d não é um objeto decorativo válido.", id)
+		}
+	}
+	switch o.BorderStyle {
+	case "", "auto", "cliffs", "off":
+	default:
+		return p, errors.New("Estilo de borda inválido.")
+	}
+	if o.Layout == "borders" {
+		return e.planExistingBorders(o, w, h)
+	}
+	if o.Layout == "decorate" {
+		return e.decorateExisting(o, w, h)
+	}
+	for y := y0; y <= y1; y++ {
+		for x := x0; x <= x1; x++ {
+			if tile := e.Map.Tile(posAt(x, y, z)); tile != nil {
+				if tile.Ground.Ext != nil || slices.ContainsFunc(tile.Items, func(item otmap.Item) bool { return item.Ext != nil }) ||
+					len(tile.Creatures()) > 0 || tile.Spawn() != nil || tile.SpawnNPC() != nil {
+					return RoomPlan{}, fmt.Errorf("O tile %d, %d contém atributos, criatura ou spawn. Escolha outra área.", x, y)
+				}
+				p.Replaced += len(tile.Items)
+			}
+		}
+	}
+	switch o.Layout {
+	case "dungeon", "cave", "mountain", "forest":
+		return e.planArea(o, p, w, h)
+	}
 	if !roomFloor(e.itemType(o.Floor)) {
 		return p, errors.New("Escolha um piso transitável.")
 	}
@@ -222,7 +272,7 @@ func (e *Editor) PlanRoom(o RoomOptions) (RoomPlan, error) {
 	}
 	if o.Decoration != 0 {
 		t := e.itemType(o.Decoration)
-		if t == nil || t.IsGround() || t.Flags.Has(otitems.FlagMeta) || t.IsDoor() {
+		if !e.areaObject(t) {
 			return p, errors.New("Escolha um objeto decorativo válido.")
 		}
 	}
@@ -318,13 +368,6 @@ func (e *Editor) PlanRoom(o RoomOptions) (RoomPlan, error) {
 	for y := range h {
 		for x := range w {
 			pos := posAt(x0+x, y0+y, z)
-			if tile := e.Map.Tile(pos); tile != nil {
-				if tile.Ground.Ext != nil || slices.ContainsFunc(tile.Items, func(item otmap.Item) bool { return item.Ext != nil }) ||
-					len(tile.Creatures()) > 0 || tile.Spawn() != nil || tile.SpawnNPC() != nil {
-					return RoomPlan{}, fmt.Errorf("O tile %d, %d contém atributos, criatura ou spawn. Escolha outra área.", pos.X, pos.Y)
-				}
-				p.Replaced += len(tile.Items)
-			}
 			tile := TileSpec{Pos: pos, Ground: o.Floor}
 			if isWall(x, y) {
 				id := o.WallItem
@@ -359,6 +402,7 @@ func (e *Editor) PlanRoom(o RoomOptions) (RoomPlan, error) {
 			p.Tiles = append(p.Tiles, tile)
 		}
 	}
+	e.scatterObjects(o, &p, w, h, nil)
 	return p, nil
 }
 
@@ -368,8 +412,27 @@ func (e *Editor) GenerateRoom(o RoomOptions, replace bool) (int, error) {
 	if err != nil {
 		return 0, err
 	}
+	if o.Layout == "borders" {
+		tx := e.BeginCap("Fit area borders", 0, len(p.borderEdits))
+		for _, edit := range p.borderEdits {
+			tile := tx.Edit(edit.pos)
+			tile.Items = edit.items
+			tile.State &^= otmap.StateOptionalBorder
+		}
+		return tx.Commit(), nil
+	}
 	if p.Replaced > 0 && !replace {
 		return 0, errors.New("Confirme a substituição dos objetos existentes.")
+	}
+	if o.Layout == "decorate" {
+		if len(p.Additions) == 0 {
+			return 0, errors.New("Nenhum espaço livre para os objetos escolhidos.")
+		}
+		tx := e.BeginCap("Decorate area", 0, len(p.Additions))
+		for _, add := range p.Additions {
+			e.addItem(tx.Edit(add.Pos), e.newItem(add.Items[0]))
+		}
+		return tx.Commit(), nil
 	}
 	tx := e.BeginCap("Generate room", 0, len(p.Tiles))
 	for _, spec := range p.Tiles {

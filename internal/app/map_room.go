@@ -15,6 +15,8 @@ type RoomPreview struct {
 	OutsideWalkable bool   `json:"outsideWalkable"`
 	DoorID          uint32 `json:"doorId"`
 	Replaced        int    `json:"replaced"`
+	Objects         int    `json:"objects"`
+	Borders         int    `json:"borders"`
 }
 
 func (ms *MapService) RoomMaterials(id int) (result mapedit.RoomMaterials, err error) {
@@ -55,7 +57,7 @@ func (ms *MapService) PreviewRoom(id int, options mapedit.RoomOptions) (result R
 		result = RoomPreview{
 			Image:    "data:image/png;base64," + base64.StdEncoding.EncodeToString(png),
 			Entrance: plan.Entrance, DoorID: plan.DoorID, Replaced: plan.Replaced,
-			OutsideWalkable: plan.OutsideWalkable,
+			OutsideWalkable: plan.OutsideWalkable, Objects: len(plan.Additions), Borders: plan.Borders,
 		}
 		return nil
 	})

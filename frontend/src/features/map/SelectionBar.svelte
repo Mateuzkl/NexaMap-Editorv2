@@ -25,10 +25,10 @@
 			{@const box = map.roomBox}
 			<button
 				class="txt room"
-				title="Criar uma sala dentro da área marcada"
+				title="Gerar salas, cavernas, montanhas ou decoração na seleção"
 				onclick={() => (map.dialog = "room")}
 			>
-				Gerar sala… {box.to.x - box.from.x + 1}×{box.to.y - box.from.y + 1}
+				Gerar área… {box.to.x - box.from.x + 1}×{box.to.y - box.from.y + 1}
 			</button>
 			<span class="sep"></span>
 		{/if}

@@ -20,13 +20,64 @@
 	const height = box.to.y - box.from.y + 1;
 	const sides: Record<string, string> = { north: "Norte", east: "Leste", south: "Sul", west: "Oeste" };
 	const layouts = [
-		{ key: "room", title: "Sala", hint: "Interior livre", min: 5, long: 5 },
-		{ key: "hall", title: "Salão", hint: "Colunas · 7 × 7", min: 7, long: 7 },
-		{ key: "corridor", title: "Corredor", hint: "Duas salas · 11 × 7", min: 7, long: 11 },
+		{ key: "dungeon", title: "Salas", hint: "Plantas e corredores" },
+		{ key: "cave", title: "Caverna", hint: "Túneis e câmaras" },
+		{ key: "mountain", title: "Montanha", hint: "Rochas e trilhas" },
+		{ key: "forest", title: "Floresta", hint: "Vegetação e lagos" },
+		{ key: "borders", title: "Só bordas", hint: "Ajustar contornos" },
+		{ key: "decorate", title: "Só decorar", hint: "Manter o terreno" },
 	];
 
 	let materials = $state.raw<RoomMaterials>();
-	let layout = $state("room");
+	let mode = $state("cave");
+	let interior = $state("dungeon");
+	const layout = $derived(mode === "dungeon" ? interior : mode);
+	const generated = $derived(["cave", "mountain", "forest", "dungeon"].includes(layout));
+	const existing = $derived(mode === "borders" || mode === "decorate");
+	const outdoors = $derived(mode !== "dungeon" && !existing);
+	let borderStyle = $state("auto");
+	let peak = $state(true);
+	let decoratePeak = $state(true);
+	let seed = $state(newSeed());
+	let scale = $state(11);
+	let density = $state(19);
+	let surface = $state("");
+	let massif = $state("");
+	let objects = $state<number[]>([]);
+	let collection = $state("cave");
+	let extra = $state(0);
+	const validSeed = $derived(Number.isInteger(seed) && seed >= 1 && seed <= 4294967295);
+
+	function newSeed() {
+		return Math.floor(Math.random() * 4294967295) + 1;
+	}
+
+	function palette(key: string) {
+		collection = key;
+		objects = [...(materials?.objects?.[key] ?? [])];
+		extra = 0;
+	}
+
+	function choose(key: string) {
+		mode = key;
+		borderStyle = ["cave", "mountain", "borders"].includes(key) ? "cliffs" : "auto";
+		entrance = "auto";
+		density = key === "forest" ? 35 : key === "dungeon" ? 14 : 19;
+		const surfaces = materials?.surfaces ?? [];
+		const rocks = materials?.massifs ?? [];
+		const preferred = key === "cave" ? "cave" : "grass";
+		surface = surfaces.find((s) => s.toLowerCase() === preferred) ?? "";
+		massif =
+			rocks.find((s) => s.toLowerCase() === (key === "forest" ? "sea" : "mountain")) ??
+			rocks.find((s) => s.toLowerCase().includes("mountain")) ??
+			"";
+		palette(key === "decorate" ? "forest" : key);
+	}
+
+	function addObject(id: number) {
+		if (id && !objects.includes(id) && objects.length < 64) objects = [...objects, id];
+		extra = 0;
+	}
 	let entrance = $state("auto");
 	let door = $state(true);
 	let floor = $state(0);
@@ -52,6 +103,15 @@
 		box,
 		rev: origin.rev,
 		layout,
+		seed,
+		scale,
+		borderStyle,
+		peak: mode === "mountain" && peak,
+		decoratePeak: mode === "mountain" && decoratePeak,
+		density,
+		surface,
+		massif,
+		objects: [...objects],
 		entrance,
 		floor,
 		wall,
@@ -61,7 +121,7 @@
 		pillar: layout === "hall" ? pillar : 0,
 		carpet: carpetFits ? carpet : "",
 	});
-	const canApply = $derived(!!preview && !stale && !saving && (!preview.replaced || replace));
+	const canApply = $derived(validSeed && !!preview && !stale && !saving && (!preview.replaced || replace));
 
 	onMount(() => {
 		void MapService.RoomMaterials(origin.id)
@@ -72,6 +132,7 @@
 				carpet = data.carpets?.find((name) => name.toLowerCase() === "red carpet") ?? "";
 				wall = data.walls?.[0] ?? "";
 				wallItem = data.wallItem;
+				choose(mode);
 			})
 			.catch((err) => (error = errorMessage(err)));
 	});
@@ -82,6 +143,10 @@
 		preview = null;
 		replace = false;
 		error = "";
+		if (!validSeed) {
+			error = "Use uma semente inteira de 1 a 4294967295.";
+			return;
+		}
 		let cancelled = false;
 		const timer = window.setTimeout(async () => {
 			try {
@@ -107,7 +172,7 @@
 		try {
 			const change = await MapService.GenerateRoom(origin.id, options, replace);
 			applyChange(origin.id, change);
-			toast(`Sala criada em ${change.count} tiles. Ctrl+Z desfaz a sala inteira.`);
+			toast(`Área aplicada em ${change.count} tiles. Ctrl+Z desfaz tudo.`);
 			map.dialog = null;
 		} catch (err) {
 			error = errorMessage(err);
@@ -117,7 +182,7 @@
 	}
 </script>
 
-<Dialog title="Gerar sala na seleção" width={780} onclose={close}>
+<Dialog title="Gerar área na seleção" width={960} onclose={close}>
 	<div class="summary">
 		<strong>{width} × {height} tiles</strong>
 		<span>X {box.from.x}–{box.to.x} · Y {box.from.y}–{box.to.y} · Z {box.from.z}</span>
@@ -125,13 +190,10 @@
 	<div class="layouts">
 		{#each layouts as model}
 			<button
-				class:chosen={layout === model.key}
-				aria-pressed={layout === model.key}
-				disabled={saving || Math.min(width, height) < model.min || Math.max(width, height) < model.long}
-				onclick={() => {
-					layout = model.key;
-					entrance = "auto";
-				}}
+				class:chosen={mode === model.key}
+				aria-pressed={mode === model.key}
+				disabled={saving || !materials}
+				onclick={() => choose(model.key)}
 			>
 				<strong>{model.title}</strong><small>{model.hint}</small>
 			</button>
@@ -139,70 +201,201 @@
 	</div>
 	<div class="body">
 		<fieldset disabled={!materials || saving}>
-			<div class="field">
-				Piso
-				<ItemPicker bind:value={floor} placeholder="Nome ou ID do piso" />
-			</div>
-			<label class="field"
-				>Parede
-				<select class="t-input" bind:value={wall}>
-					{#each materials?.walls ?? [] as name}<option value={name}>{name}</option>{/each}
-					<option value="">Usar um ID fixo…</option>
-				</select>
-			</label>
-			{#if !wall}
-				<ItemPicker bind:value={wallItem} placeholder="ID de um bloco sólido" />
-			{:else}
-				<div class="row"><ItemIcon id={wallLook} size={26} /><small>Cantos e junções automáticos</small></div>
-			{/if}
-			<label class="field"
-				>Entrada
-				<select class="t-input" bind:value={entrance}>
-					<option value="auto">Automática</option>
-					{#each Object.entries(sides) as [key, name]}
-						<option
-							value={key}
-							disabled={layout === "corridor" &&
-								(key === "north" || key === "south" ? width : height) < 11}>{name}</option
-						>
-					{/each}
-				</select>
-			</label>
-			<label class="row"
-				><input type="checkbox" disabled={!wall} bind:checked={door} /> Usar porta se disponível</label
-			>
-			{#if layout === "hall"}
-				<div class="field">
-					<div class="row">
-						Coluna
-						{#if pillar}<button class="t-btn" onclick={() => (pillar = 0)}>Usar parede</button>{/if}
-					</div>
-					<ItemPicker bind:value={pillar} placeholder="Usar a parede da sala" />
-				</div>
-			{/if}
-			{#if materials?.carpets?.length && carpetFits}
+			{#if mode === "dungeon"}
 				<label class="field"
-					>Tapete
-					<select class="t-input" bind:value={carpet}>
-						<option value="">Sem tapete</option>
-						{#each materials.carpets as name}<option value={name}>{name}</option>{/each}
+					>Planta
+					<select class="t-input" bind:value={interior} onchange={() => (entrance = "auto")}>
+						<option value="dungeon">Salas interligadas · aleatórias</option>
+						<option value="room">Sala retangular</option>
+						<option value="hall" disabled={Math.min(width, height) < 7}>Salão com colunas · 7 × 7</option>
+						<option value="corridor" disabled={Math.min(width, height) < 7 || Math.max(width, height) < 11}
+							>Corredor central · 11 × 7</option
+						>
 					</select>
 				</label>
 			{/if}
-			<div class="field">
-				<div class="row">
-					Decoração dos cantos
-					{#if decoration}<button class="t-btn" onclick={() => (decoration = 0)}>Limpar</button>{/if}
+			{#if mode === "mountain"}
+				<label class="field"
+					>Formato
+					<select class="t-input" bind:value={peak}>
+						<option value={true}>Montanha isolada</option>
+						<option value={false}>Cordilheira com trilha</option>
+					</select>
+				</label>
+			{/if}
+			{#if mode === "mountain" && massif}
+				<label class="row"
+					><input type="checkbox" bind:checked={decoratePeak} /> Decorar o topo da montanha</label
+				>
+			{/if}
+			{#if generated || mode === "borders"}
+				<label class="field"
+					>Bordas do terreno
+					<select aria-label="Bordas do terreno" class="t-input" bind:value={borderStyle}>
+						<option value="auto">Automáticas</option>
+						{#if mode !== "dungeon"}<option value="cliffs">Automáticas + encostas de montanha</option>{/if}
+						{#if mode !== "borders"}<option value="off">Sem bordas</option>{/if}
+					</select>
+				</label>
+			{/if}
+			{#if mode === "borders"}
+				<small>Recalcula laterais, cantos e diagonais dos terrenos da seleção com os pincéis do cliente.</small>
+				<small
+					>Inclua os dois lados da transição. Apenas as bordas conhecidas dentro da seleção serão ajustadas.</small
+				>
+			{/if}
+			{#if generated}
+				<label class="field"
+					>{mode === "dungeon" ? "Terreno externo" : "Terreno"}
+					<select class="t-input" bind:value={surface}>
+						<option value="">ID de piso…</option>
+						{#each materials?.surfaces ?? [] as name}<option value={name}>{name}</option>{/each}
+					</select>
+				</label>
+				{#if outdoors}
+					<label class="field"
+						>{mode === "forest" ? "Lagos e obstáculos" : "Rocha e bordas"}
+						<select class="t-input" bind:value={massif}>
+							<option value="">Bloco por ID…</option>
+							{#each materials?.massifs ?? [] as name}<option value={name}>{name}</option>{/each}
+						</select>
+					</label>
+					{#if !massif}
+						<ItemPicker bind:value={wallItem} placeholder="ID do bloco sólido" />
+					{/if}
+				{/if}
+				<label class="field"
+					>Escala do terreno · {scale}
+					<input type="range" min="6" max="28" bind:value={scale} />
+				</label>
+			{/if}
+			{#if mode === "dungeon" || (outdoors && !surface)}
+				<div class="field">
+					Piso
+					<ItemPicker bind:value={floor} placeholder="Nome ou ID do piso" />
 				</div>
-				<ItemPicker bind:value={decoration} placeholder="Opcional · nome ou ID" />
-			</div>
+			{/if}
+			{#if mode === "dungeon"}
+				<label class="field"
+					>Parede
+					<select class="t-input" bind:value={wall}>
+						{#each materials?.walls ?? [] as name}<option value={name}>{name}</option>{/each}
+						<option value="">Usar um ID fixo…</option>
+					</select>
+				</label>
+				{#if !wall}
+					<ItemPicker bind:value={wallItem} placeholder="ID de um bloco sólido" />
+				{:else}
+					<div class="row">
+						<ItemIcon id={wallLook} size={26} /><small>Cantos e junções automáticos</small>
+					</div>
+				{/if}
+			{/if}
+			{#if !existing}
+				<label class="field"
+					>Entrada
+					<select class="t-input" bind:value={entrance}>
+						<option value="auto">Automática</option>
+						{#each Object.entries(sides) as [key, name]}
+							<option
+								value={key}
+								disabled={layout === "corridor" &&
+									(key === "north" || key === "south" ? width : height) < 11}>{name}</option
+							>
+						{/each}
+					</select>
+				</label>
+			{/if}
+			{#if mode === "dungeon"}
+				<label class="row"
+					><input type="checkbox" disabled={!wall} bind:checked={door} /> Usar porta se disponível</label
+				>
+				{#if layout !== "dungeon"}
+					{#if layout === "hall"}
+						<div class="field">
+							<div class="row">
+								Coluna
+								{#if pillar}<button class="t-btn" onclick={() => (pillar = 0)}>Usar parede</button>{/if}
+							</div>
+							<ItemPicker bind:value={pillar} placeholder="Usar a parede da sala" />
+						</div>
+					{/if}
+					{#if materials?.carpets?.length && carpetFits}
+						<label class="field"
+							>Tapete
+							<select class="t-input" bind:value={carpet}>
+								<option value="">Sem tapete</option>
+								{#each materials.carpets as name}<option value={name}>{name}</option>{/each}
+							</select>
+						</label>
+					{/if}
+					<div class="field">
+						<div class="row">
+							Decoração dos cantos
+							{#if decoration}<button class="t-btn" onclick={() => (decoration = 0)}>Limpar</button>{/if}
+						</div>
+						<ItemPicker bind:value={decoration} placeholder="Opcional · nome ou ID" />
+					</div>
+				{/if}
+			{/if}
+			{#if mode !== "borders"}
+				<div class="divider"></div>
+				<label class="field"
+					>Decoração · {density}%
+					<input type="range" min="0" max="80" bind:value={density} />
+				</label>
+				<label class="field"
+					>Conjunto de objetos
+					<select class="t-input" value={collection} onchange={(e) => palette(e.currentTarget.value)}>
+						{#each layouts.filter((t) => t.key !== "decorate" && t.key !== "borders") as t}<option
+								value={t.key}>{t.title}</option
+							>{/each}
+					</select>
+				</label>
+				<div class="objects">
+					{#each objects as id (id)}
+						<button
+							class="object"
+							title="Remover {map.items?.name(id)} · {id}"
+							aria-label="Remover item {id}"
+							onclick={() => (objects = objects.filter((i) => i !== id))}
+							><ItemIcon {id} size={27} /></button
+						>
+					{/each}
+				</div>
+				<div class="row">
+					<small>{objects.length}/64 · Clique para remover</small>
+					<button class="t-btn" onclick={() => palette(collection)}>Restaurar</button>
+				</div>
+				{#key objects}
+					<ItemPicker bind:value={extra} onchange={addObject} placeholder="Adicionar nome ou ID…" />
+				{/key}
+			{/if}
 		</fieldset>
 		<div class="preview">
+			{#if mode !== "borders"}
+				<div class="row seed">
+					<label class="row"
+						>Semente <input
+							aria-label="Semente"
+							class="t-input"
+							type="number"
+							min="1"
+							max="4294967295"
+							bind:value={seed}
+							disabled={saving}
+						/></label
+					>
+					<button class="t-btn" disabled={saving} onclick={() => (seed = newSeed())}
+						>Gerar outra versão</button
+					>
+				</div>
+			{/if}
 			<div class="stage">
 				{#if stale}
 					<span>Seleção alterada. Feche e marque a área novamente.</span>
 				{:else if preview}
-					<img src={preview.image} alt="Prévia da sala com os sprites do cliente" />
+					<img src={preview.image} alt="Prévia da área com os sprites do cliente" />
 				{:else if !error}
 					<span>{materials ? "Gerando prévia…" : "Carregando materiais…"}</span>
 				{:else}
@@ -211,10 +404,22 @@
 			</div>
 			{#if preview && !stale}
 				<div class="row">
-					<strong>Entrada ao {sides[preview.entrance].toLowerCase()}</strong> ·
-					{preview.doorId ? `Porta ${preview.doorId}` : "Passagem livre"}
+					{#if mode === "borders"}
+						<strong>{preview.borders} tiles com bordas ajustadas</strong>
+					{:else}
+						<strong>{preview.objects} objetos adicionados</strong>
+						{#if generated && borderStyle !== "off"}
+							· {preview.borders} peças de borda{/if}
+					{/if}
+					{#if preview.entrance}
+						· <span>Entrada ao {sides[preview.entrance].toLowerCase()}</span> ·
+						{preview.doorId ? `Porta ${preview.doorId}` : "Passagem livre"}
+					{/if}
 				</div>
-				{#if !preview.outsideWalkable}
+				{#if outdoors && borderStyle !== "off" && !preview.borders}
+					<small class="warn">Sem bordas compatíveis. Troque o terreno ou a rocha.</small>
+				{/if}
+				{#if preview.entrance && !preview.outsideWalkable}
 					<small class="warn">O tile externo não tem passagem. Conecte a entrada ao mapa.</small>
 				{/if}
 			{/if}
@@ -228,10 +433,12 @@
 		>
 	{/if}
 	{#snippet footer()}
-		<small class="grow">O piso da seleção será substituído. Ctrl+Z desfaz tudo.</small>
+		<small class="grow"
+			>{existing ? "Preserva piso e objetos." : "Substitui o piso selecionado."} Ctrl+Z desfaz tudo.</small
+		>
 		<button class="t-btn" disabled={saving} onclick={close}>Cancelar</button>
 		<button class="t-btn primary" disabled={!canApply} onclick={apply}
-			>{saving ? "Aplicando…" : "Aplicar sala"}</button
+			>{saving ? "Aplicando…" : "Aplicar área"}</button
 		>
 	{/snippet}
 </Dialog>
@@ -276,7 +483,7 @@
 	}
 	.body {
 		display: grid;
-		grid-template-columns: 245px minmax(0, 1fr);
+		grid-template-columns: 275px minmax(0, 1fr);
 		gap: 14px;
 		margin: 12px 0;
 	}
@@ -296,6 +503,9 @@
 	}
 	select {
 		width: 100%;
+	}
+	.preview .row {
+		flex-wrap: wrap;
 	}
 	.stage {
 		flex: 1;
@@ -328,7 +538,53 @@
 		margin: 8px 0;
 		color: #fda4a4;
 	}
-	@media (max-width: 650px) {
+	.body {
+		height: clamp(320px, calc(100vh - 305px), 550px);
+	}
+	fieldset {
+		overflow: auto;
+		padding-right: 8px;
+		scrollbar-width: thin;
+	}
+	.divider {
+		border-top: 1px solid var(--ui-border, #536270);
+	}
+	.seed {
+		justify-content: space-between;
+		flex-wrap: wrap;
+	}
+	.seed input {
+		width: 128px;
+	}
+	.objects {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px;
+	}
+	.object {
+		cursor: pointer;
+		padding: 1px;
+		display: grid;
+		place-items: center;
+		background: rgba(0, 0, 0, 0.26);
+		border: 1px solid var(--ui-border, #475564);
+		border-radius: 4px;
+	}
+	.object:hover {
+		border-color: #fc817e;
+	}
+	input[type="range"] {
+		width: 100%;
+		accent-color: var(--ui-primary, #9581e9);
+	}
+	@media (max-width: 700px) {
+		.body {
+			height: auto;
+		}
+		.layouts {
+			flex-wrap: wrap;
+		}
+
 		.body {
 			grid-template-columns: 1fr;
 		}
