@@ -9,6 +9,7 @@
 	import MapToolsDialog from "./MapToolsDialog.svelte";
 	import MinimapExportDialog from "./MinimapExportDialog.svelte";
 	import QuickReplaceDialog from "./QuickReplaceDialog.svelte";
+	import RoomDialog from "./RoomDialog.svelte";
 	import ShortcutsDialog from "./ShortcutsDialog.svelte";
 	import TextDialog from "./TextDialog.svelte";
 	import WarningsDialog from "./WarningsDialog.svelte";
@@ -24,6 +25,7 @@
 	{#if map.dialog === "import"}<ImportMapDialog />{/if}
 	{#if map.dialog === "minimap"}<MinimapExportDialog />{/if}
 	{#if map.dialog === "tools"}<MapToolsDialog />{/if}
+	{#if map.dialog === "room"}<RoomDialog />{/if}
 	{#if map.dialog === "huntforge"}<HuntForgeDialog />{/if}
 	{#if map.dialog === "learnBorder"}<LearnBorderDialog />{/if}
 	{#if map.dialog === "quickReplace"}<QuickReplaceDialog />{/if}

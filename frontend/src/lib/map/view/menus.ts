@@ -25,6 +25,15 @@ const noMap = () => map.activeId === null;
 const noSelection = () => !map.active?.selection;
 const noClient = () => !app.open;
 
+const generateRoom: MenuEntry = {
+	label: "Gerar sala na seleção…",
+	action: () => {
+		if (map.roomBox) map.dialog = "room";
+		else toast("Em Selection Mode → Current Floor, arraste um retângulo de 5 a 128 tiles por lado.", "info");
+	},
+	disabled: noMap,
+};
+
 function copy(text: string) {
 	navigator.clipboard.writeText(text).then(
 		() => toast(`Copied ${text}`),
@@ -94,7 +103,12 @@ export function mapMenus(): { label: string; items: MenuEntry[] }[] {
 					action: mapCommands.selectAll,
 					disabled: noMap,
 				},
-				{ label: "Deselect", keys: "Esc", action: mapCommands.clearSelection, disabled: noSelection },
+				{
+					label: "Deselect",
+					keys: "Esc",
+					action: mapCommands.clearSelection,
+					disabled: () => noSelection() && !map.roomBox,
+				},
 				"-",
 				{
 					label: "Find on the map…",
@@ -165,8 +179,14 @@ export function mapMenus(): { label: string; items: MenuEntry[] }[] {
 					action: mapCommands.selectAll,
 					disabled: noMap,
 				},
-				{ label: "Deselect", keys: "Esc", action: mapCommands.clearSelection, disabled: noSelection },
+				{
+					label: "Deselect",
+					keys: "Esc",
+					action: mapCommands.clearSelection,
+					disabled: () => noSelection() && !map.roomBox,
+				},
 				"-",
+				generateRoom,
 				{
 					label: "Borderize Selection",
 					keys: keyLabel("borderize"),
@@ -277,6 +297,7 @@ export function mapMenus(): { label: string; items: MenuEntry[] }[] {
 					},
 					disabled: noMap,
 				},
+				generateRoom,
 				{
 					label: "Hunt Forge (Generate / Expand Hunt)…",
 					action: () => (map.dialog = "huntforge"),
@@ -400,6 +421,7 @@ export function mapContextMenu(position: Position, tileData: TileData | null, pi
 		{ label: `Inspect tile ${fmtPos(position)}`, action: () => mapCommands.inspect(position) },
 		{ label: "Copy position", action: () => copy(fmtPos(position)) },
 		{ label: "Play from here", keys: keyLabel("play"), action: () => mapCommands.play(position) },
+		generateRoom,
 		{
 			label: "Hunt Forge (Gerar / Expandir aqui)…",
 			action: () => {
