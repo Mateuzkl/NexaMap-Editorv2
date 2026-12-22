@@ -16,6 +16,7 @@
 		hasNegativeBones,
 		isNegative,
 		mountProps,
+		editedBone,
 		offsetForMountAt,
 		placeMounted,
 		sameMountProps,
@@ -191,7 +192,7 @@
 
 	function setBone(id: number, x: number, y: number) {
 		edit(id, (props) => {
-			props.bones[direction] = { x: clamp(x, 0, OFFSET_LIMIT), y: clamp(y, 0, OFFSET_LIMIT) };
+			props.bones[direction] = editedBone(props.bones[direction], x, y, OFFSET_LIMIT);
 		});
 	}
 

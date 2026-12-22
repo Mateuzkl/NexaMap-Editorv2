@@ -56,6 +56,15 @@ export function applyMountProps(props: Thing["props"], edited: MountProps): void
 	props.bones = edited.bones.map((bone) => (edited.hasBones ? { ...bone } : { x: 0, y: 0 })) as typeof props.bones;
 }
 
+/**
+ * The bone after an edit. Clients read bones unsigned, so an edit never makes
+ * one negative; a stored negative axis stays until it is edited itself.
+ */
+export function editedBone(stored: { x: number; y: number }, x: number, y: number, limit: number) {
+	const axis = (value: number, before: number) => (value === before ? before : Math.min(Math.max(value, 0), limit));
+	return { x: axis(x, stored.x), y: axis(y, stored.y) };
+}
+
 export const isNegative = (props: MountProps): boolean => props.offsetX < 0 || props.offsetY < 0;
 
 /** Clients read bones unsigned: -1 becomes 65535 and the mount is drawn far off the screen. */
