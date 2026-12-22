@@ -182,6 +182,10 @@ func main() {
 		}
 	})
 
+	// The editor ends with its main window: a play window left open would
+	// keep the app and its map in memory.
+	mainWindow.OnWindowEvent(events.Common.WindowClosing, func(*application.WindowEvent) { wailsApp.Quit() })
+
 	// Dropped files are handled by the frontend (open, import OBD/images).
 	mainWindow.OnWindowEvent(events.Common.WindowFilesDropped, func(event *application.WindowEvent) {
 		target := ""
