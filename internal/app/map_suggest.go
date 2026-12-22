@@ -379,6 +379,15 @@ type lookCache struct {
 	looks   map[uint32]spriteLook
 }
 
+// forget drops the looks unless they are of proj.
+func (cache *lookCache) forget(proj *project.Project) {
+	cache.mu.Lock()
+	defer cache.mu.Unlock()
+	if cache.project != proj {
+		cache.project, cache.looks = nil, nil
+	}
+}
+
 func (cache *lookCache) look(data *mapData, items *otitems.DB, id uint32) spriteLook {
 	if found, ok := cache.looks[id]; ok {
 		return found

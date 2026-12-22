@@ -8,22 +8,35 @@ export interface SpriteEntry {
 }
 
 const BATCH = 512;
+/** Pixels kept: up to two generations of this many bytes (each 32768 sprites of 32x32). */
+const GENERATION_BYTES = 128 << 20;
 
 export class SpriteCache {
-	constructor(private url: (ids: number[], rev: number) => string = res.sprites) {}
+	constructor(
+		private url: (ids: number[], rev: number) => string = res.sprites,
+		private generationBytes = GENERATION_BYTES,
+	) {}
 	size = 32;
 	// Bumped on every invalidation; batches fetched under an older generation
 	// are discarded because they may hold stale pixels.
 	private gen = 0;
 	private entries = new Map<number, SpriteEntry>();
+	/** The generation before: sprites used again move to entries, the rest is dropped with the next turn. */
+	private older = new Map<number, SpriteEntry>();
 	private inflight = new Map<number, Promise<void>>();
 	private listeners = new Set<(ids: number[] | null) => void>();
 
 	invalidate(ids: number[] | null): void {
 		this.gen++;
 		this.inflight.clear();
-		if (ids === null) this.entries.clear();
-		else for (const id of ids) this.entries.delete(id);
+		if (ids === null) {
+			this.entries.clear();
+			this.older.clear();
+		} else
+			for (const id of ids) {
+				this.entries.delete(id);
+				this.older.delete(id);
+			}
 		for (const listener of this.listeners) listener(ids);
 	}
 
@@ -33,7 +46,23 @@ export class SpriteCache {
 	}
 
 	get(id: number): SpriteEntry | undefined {
-		return this.entries.get(id);
+		const entry = this.entries.get(id);
+		if (entry) return entry;
+		const old = this.older.get(id);
+		if (!old) return undefined;
+		// A copy: the view would keep the pixels of its whole batch.
+		const kept = { pixels: old.pixels.slice() };
+		this.older.delete(id);
+		this.put(id, kept);
+		return kept;
+	}
+
+	private put(id: number, entry: SpriteEntry): void {
+		if (this.entries.size * this.size * this.size * 4 >= this.generationBytes) {
+			this.older = this.entries;
+			this.entries = new Map();
+		}
+		this.entries.set(id, entry);
 	}
 
 	/** Loads missing sprites; id 0 is always empty and never fetched. */
@@ -41,7 +70,7 @@ export class SpriteCache {
 		const missing: number[] = [];
 		const waits: Promise<void>[] = [];
 		for (const id of new Set(ids)) {
-			if (id === 0 || this.entries.has(id)) continue;
+			if (id === 0 || this.get(id)) continue;
 			const pending = this.inflight.get(id);
 			if (pending) waits.push(pending);
 			else missing.push(id);
@@ -65,7 +94,7 @@ export class SpriteCache {
 			if (gen !== this.gen) return;
 			const bytes = size * size * 4;
 			// Views into one buffer: no per-sprite copies.
-			ids.forEach((id, i) => this.entries.set(id, { pixels: pixels.subarray(i * bytes, (i + 1) * bytes) }));
+			ids.forEach((id, i) => this.put(id, { pixels: pixels.subarray(i * bytes, (i + 1) * bytes) }));
 		} finally {
 			if (gen === this.gen) for (const id of ids) this.inflight.delete(id);
 		}

@@ -116,3 +116,22 @@ func TestCollabServiceHostAndJoin(t *testing.T) {
 		t.Fatal("closing the map did not end the session")
 	}
 }
+
+func TestCollabLateCloseKeepsNewSession(t *testing.T) {
+	ms, id := newTestMap(t)
+	ms.store = NewMapStore("")
+	service := NewCollabService(ms)
+	service.offline = true
+	ended := service.generation
+	if _, err := service.Host(HostRequest{MapID: id, Name: "Host", Port: freePort(t)}); err != nil {
+		t.Fatal(err)
+	}
+	defer service.Leave()
+	service.guestClosed(ended, id, nil)
+	ms.mu.Lock()
+	shared := ms.maps[id].editor.Shared()
+	ms.mu.Unlock()
+	if !shared || service.Status().Role != "host" {
+		t.Fatal("the end of an earlier session stopped sharing the map")
+	}
+}

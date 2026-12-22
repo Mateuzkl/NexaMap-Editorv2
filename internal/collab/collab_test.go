@@ -2,6 +2,7 @@ package collab
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"math/rand/v2"
@@ -390,5 +391,29 @@ func TestBrowseFindsLocalHost(t *testing.T) {
 	}
 	if len(found) != 1 || found[0].Name != "lan" || !strings.HasSuffix(found[0].Address, ":1234") {
 		t.Fatalf("found %+v", found)
+	}
+}
+
+func TestGuestLetInWhileTheSessionEnds(t *testing.T) {
+	session := startHost(t, otmap.New(64, 64), "")
+	session.host.Close()
+	near, far := net.Pipe()
+	defer far.Close()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		// check passed before Close: join must look again.
+		session.host.join(newConn(tls.Server(near, serverTLS(session.host.config.Certificate))), hello{Name: "late"}, "")
+	}()
+	guest := newConn(tls.Client(far, clientTLS("", new(string))))
+	kind, _, err := guest.receiveUpTo(maxHello, handshakeTime)
+	if err != nil || kind != kindReject {
+		t.Fatalf("got kind %d, %v; want a refusal", kind, err)
+	}
+	_ = far.Close()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the guest stays connected to an ended session")
 	}
 }

@@ -133,7 +133,8 @@ func readItemsXML(path string) (*itemsxml.File, fileStamp, error) {
 }
 
 // AttachXML reads an items.xml and shows and edits it with the client from
-// now on. It replaces an attached one, whose edits are dropped.
+// now on. It replaces an attached one, whose edits and undo steps are
+// dropped.
 func (p *Project) AttachXML(path string) (XMLInfo, error) {
 	file, stamp, err := readItemsXML(path)
 	if err != nil {
@@ -143,6 +144,7 @@ func (p *Project) AttachXML(path string) (XMLInfo, error) {
 	defer p.mu.Unlock()
 	p.xml = &itemsXML{path: path, file: file, stamp: stamp}
 	p.xmlEdits = nil
+	p.history.dropXML()
 	p.xml.loadMapping()
 	return p.xmlInfo(), nil
 }
@@ -151,6 +153,7 @@ func (p *Project) DetachXML() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.xml, p.xmlEdits = nil, nil
+	p.history.dropXML()
 }
 
 func (p *Project) XML() *XMLInfo {

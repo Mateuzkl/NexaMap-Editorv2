@@ -575,20 +575,25 @@ func (cs *CollabService) rememberLocked(session collab.SessionInfo, used, origin
 func (cs *CollabService) guestClosed(generation, id int, err error) {
 	ms := cs.maps
 	ms.mu.Lock()
+	cs.mu.Lock()
+	if cs.generation != generation {
+		// The map may be shared again already, in a session of its own.
+		cs.mu.Unlock()
+		ms.mu.Unlock()
+		return
+	}
 	if opened := ms.maps[id]; opened != nil {
 		opened.editor.Observe(nil)
 	}
-	ms.mu.Unlock()
-	cs.mu.Lock()
-	if cs.generation != generation {
-		cs.mu.Unlock()
-		return
+	if cs.cancel != nil {
+		cs.cancel()
 	}
-	cs.role, cs.guest, cs.mapID = "", nil, 0
+	cs.role, cs.guest, cs.mapID, cs.cancel = "", nil, 0, nil
 	if err != nil {
 		cs.lastError = "Disconnected from the host: " + friendlyError(err) + ". The map stays open as your own copy."
 	}
 	cs.mu.Unlock()
+	ms.mu.Unlock()
 	cs.statusChanged()
 }
 

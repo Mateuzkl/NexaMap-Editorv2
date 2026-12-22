@@ -53,6 +53,9 @@ type Session struct {
 	canceled  atomic.Bool
 	exporting atomic.Int32
 	onSaved   func(project.Info)
+	// onReplaced is called after the main client was closed or replaced, for
+	// caches that keep it in memory.
+	onReplaced func()
 	// otbPaths remembers the items.otb and items.xml of each client (nil:
 	// not kept).
 	otbPaths otbPaths
@@ -127,7 +130,17 @@ func (s *Session) setClient(slot *clientSlot, proj *project.Project) {
 		proj.TakeDelta() // a new client replaces everything anyway
 	}
 	if hadPrevious {
-		go debug.FreeOSMemory()
+		replaced := s.onReplaced
+		if slot != &s.main {
+			replaced = nil
+		}
+		// Not waited for: the map editor may be loading a map.
+		go func() {
+			if replaced != nil {
+				replaced()
+			}
+			debug.FreeOSMemory()
+		}()
 	}
 	s.rev.Add(1)
 	state := s.state(slot)

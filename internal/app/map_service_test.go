@@ -158,3 +158,21 @@ func TestMapServiceNeedsClient(t *testing.T) {
 		t.Fatal("ready without client")
 	}
 }
+
+func TestMapServiceForgetsReplacedClient(t *testing.T) {
+	ms, session := mapTestService(t)
+	if !ms.Status().Data.Ready {
+		t.Fatal("no item data")
+	}
+	old, _ := session.Project()
+	ms.looks = lookCache{project: old, looks: map[uint32]spriteLook{}}
+	ms.forgetClient()
+	if len(ms.data) != 1 || ms.looks.project != old {
+		t.Fatal("the data of the open client was dropped")
+	}
+	session.Set(nil)
+	ms.forgetClient()
+	if len(ms.data) != 0 || ms.looks.project != nil {
+		t.Fatalf("a closed client is kept: %d item data, looks %v", len(ms.data), ms.looks.project)
+	}
+}

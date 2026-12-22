@@ -11,6 +11,7 @@ export function whenRendered(id: number, timeout = 20000): Promise<void> {
 		const done = () => {
 			clearTimeout(timer);
 			set.delete(done);
+			if (!set.size && waiters.get(id) === set) waiters.delete(id);
 			resolve();
 		};
 		const timer = setTimeout(done, timeout);

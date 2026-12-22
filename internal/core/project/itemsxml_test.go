@@ -441,3 +441,37 @@ func TestXMLPasteAttributes(t *testing.T) {
 		t.Fatalf("undo kept %+v", entry)
 	}
 }
+
+func TestXMLAttachForgetsUndoOfTheOldFile(t *testing.T) {
+	project, path := xmlProject(t)
+	rename := func(name string) {
+		t.Helper()
+		item, err := project.ItemXML(100)
+		if err != nil {
+			t.Fatal(err)
+		}
+		item.Item.Name = name
+		if err := project.SetItemXML(100, item.Item); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rename("first")
+	if _, err := project.AddThing(thing.CategoryItem); err != nil {
+		t.Fatal(err)
+	}
+	rename("second")
+	project.Undo()
+	if _, err := project.AttachXML(path); err != nil {
+		t.Fatal(err)
+	}
+	if project.Info().CanRedo {
+		t.Error("the edit of the old file can be done again")
+	}
+	project.Undo()
+	if info := project.Info(); info.CanUndo || info.Changed {
+		t.Errorf("after undoing the added item: canUndo %v, changed %v", info.CanUndo, info.Changed)
+	}
+	if item, err := project.ItemXML(100); err != nil || item.Item.Name != "void" {
+		t.Errorf("name = %q, %v; want the one of the file", item.Item.Name, err)
+	}
+}
