@@ -341,9 +341,27 @@ type Changes struct {
 	Removes map[uint32]bool
 }
 
+// openRoot returns the file with an empty <items/> opened, so that items can
+// go inside it; nil when it is open already.
+func (f *File) openRoot() *File {
+	root, selfClosed := bytes.CutSuffix(f.data[:f.closing], []byte("/>"))
+	if len(f.entries) > 0 || !selfClosed {
+		return nil
+	}
+	opened := string(bytes.TrimRight(root, " \t")) + ">" + f.newline + "</items>" + string(f.data[f.closing:])
+	file, err := Parse([]byte(opened))
+	if err != nil {
+		return nil
+	}
+	return file
+}
+
 // Encode returns the file with the changes applied. Elements of items that
 // do not change keep their bytes.
 func (f *File) Encode(changes Changes) []byte {
+	if opened := f.openRoot(); opened != nil && len(changes.Items) > 0 {
+		return opened.Encode(changes)
+	}
 	dropped := map[uint32]bool{}
 	for from, to := range changes.Moves {
 		if _, moves := changes.Moves[to]; !moves && from != to {

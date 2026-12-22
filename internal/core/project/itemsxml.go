@@ -133,7 +133,7 @@ func readItemsXML(path string) (*itemsxml.File, fileStamp, error) {
 }
 
 // AttachXML reads an items.xml and shows and edits it with the client from
-// now on. It replaces an attached one, with the edits made to it.
+// now on. It replaces an attached one, whose edits are dropped.
 func (p *Project) AttachXML(path string) (XMLInfo, error) {
 	file, stamp, err := readItemsXML(path)
 	if err != nil {

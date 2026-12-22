@@ -182,3 +182,19 @@ func TestLargeIDs(t *testing.T) {
 		}
 	}
 }
+
+func TestAddToSelfClosedRoot(t *testing.T) {
+	for _, data := range []string{"<items/>", "<?xml version=\"1.0\"?>\n<items />\n"} {
+		file, err := Parse([]byte(data))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := string(file.Encode(Changes{})); got != data {
+			t.Errorf("unchanged %q became %q", data, got)
+		}
+		encoded := file.Encode(Changes{Items: map[uint32]*Item{7: {Name: "seven"}}})
+		if again, err := Parse(encoded); err != nil || !again.Has(7) {
+			t.Errorf("item 7 is not inside the root: %v\n%s", err, encoded)
+		}
+	}
+}

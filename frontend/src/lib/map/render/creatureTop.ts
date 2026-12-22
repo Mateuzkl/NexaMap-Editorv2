@@ -86,5 +86,5 @@ export function nameAnchor(
 	if (!mounted) return { left: look.offsetX, up: up + look.offsetY };
 	// The mount is drawn back by twice its displacement, the rider by once.
 	const mountTop = visibleTop(mount!, Math.min(direction, mount!.patternX - 1), 0, 0, sprites, size);
-	return { left: mount!.offsetX, up: Math.max(up + mount!.offsetY, mountTop && mountTop + 2 * mount!.offsetY) };
+	return { left: mount!.offsetX, up: Math.max(up + mount!.offsetY, mountTop + 2 * mount!.offsetY) };
 }

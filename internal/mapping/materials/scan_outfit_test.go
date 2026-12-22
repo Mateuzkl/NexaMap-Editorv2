@@ -130,3 +130,13 @@ func TestScanXMLAddonList(t *testing.T) {
 		t.Fatalf("addons %d and %d, want 5 and 3", found["List"].Outfit.Addons, found["Mask"].Outfit.Addons)
 	}
 }
+
+func TestScanLuaNewTableDropsTheOldOutfit(t *testing.T) {
+	found := scanByName(t, map[string]string{
+		"monster/reused.lua": "local mType = Game.createMonsterType(\"First\")\nlocal monster = {}\nmonster.outfit = {lookType = 41}\nmType:register(monster)\n" +
+			"mType = Game.createMonsterType(\"Second\")\nmonster = {}\nmType:register(monster)\n",
+	})
+	if found["First"].Outfit.LookType != 41 || found["Second"].Outfit.Visible() {
+		t.Fatalf("First %+v, Second %+v: want 41 and none", found["First"].Outfit, found["Second"].Outfit)
+	}
+}

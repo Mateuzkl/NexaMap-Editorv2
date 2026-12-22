@@ -331,8 +331,13 @@ func luaRegisteredOutfit(script string, start, end int) Outfit {
 		return Outfit{}
 	}
 	table := script[start+register[2] : start+register[3]]
+	before := script[:start+register[0]]
+	// A name used again for a new table does not keep the old outfit.
+	if made := regexp.MustCompile(`\b`+table+`\s*=[^=]`).FindAllStringIndex(before, -1); len(made) > 0 {
+		before = before[made[len(made)-1][0]:]
+	}
 	var found Outfit
-	for _, match := range reOwnedOutfit.FindAllStringSubmatch(script[:start+register[0]], -1) {
+	for _, match := range reOwnedOutfit.FindAllStringSubmatch(before, -1) {
 		if match[1] != table {
 			continue
 		}
