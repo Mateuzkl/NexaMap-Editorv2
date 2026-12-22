@@ -2,6 +2,7 @@ package mapedit
 
 import (
 	"math/rand/v2"
+	"slices"
 
 	"github.com/nekiro/ots-creator/internal/core/otitems"
 )
@@ -55,6 +56,8 @@ func (e *Editor) scatterObjects(o RoomOptions, p *RoomPlan, w, h int, keep []boo
 		}
 	}
 	patch := a.noise(max(3, min(w, h)/5))
+	theme := themes{o.Seed, o.Objects}
+	indoors := o.Layout != "cave" && o.Layout != "mountain" && o.Layout != "forest" && o.Layout != "decorate"
 	placed := make([]bool, w*h)
 	for _, i := range a.rng.Perm(w * h) {
 		x, y := i%w, i/w
@@ -81,8 +84,12 @@ func (e *Editor) scatterObjects(o RoomOptions, p *RoomPlan, w, h int, keep []boo
 		if a.rng.Float64()*100 >= prob {
 			continue
 		}
-		id := o.Objects[a.rng.IntN(len(o.Objects))]
+		id := theme.at(x, y, a.rng.IntN(1<<16))
 		t := e.itemType(id)
+		// Furniture that blocks stands at the walls, out of the way.
+		if !nearWall && (slices.Contains(o.Hugging, id) || (indoors && t.Flags.Has(otitems.FlagUnpassable))) {
+			continue
+		}
 		if t.Flags.Has(otitems.FlagUnpassable) {
 			if !a.canBlock(x, y) {
 				continue

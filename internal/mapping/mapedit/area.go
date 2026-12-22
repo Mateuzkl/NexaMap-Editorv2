@@ -10,6 +10,9 @@ import (
 	"github.com/nekiro/ots-creator/internal/mapping/otmap"
 )
 
+// patchShare is the percentage of the open ground covered by spots.
+const patchShare = 28
+
 func (e *Editor) areaObject(t *otitems.Type) bool {
 	return t != nil && !e.Brushes.isBorder(t.EffectiveID()) && !t.IsGround() && !t.IsDoor() && !t.IsBorder() && t.Flags&(otitems.FlagMeta|otitems.FlagFloorChange|otitems.FlagHangable) == 0 &&
 		t.Kind != otitems.KindTeleport && t.Kind != otitems.KindMagicField
@@ -150,8 +153,11 @@ func (e *Editor) planArea(o RoomOptions, p RoomPlan, w, h int) (RoomPlan, error)
 	p.Entrance, p.OutsideWalkable = side, pass
 	scale := min(30, max(6, o.Scale))
 	built := o.Layout == "dungeon"
-	if built || o.Layout == "cave" {
-		a.chambers(scale, entry, !built)
+	var doors []roomPoint
+	if built {
+		doors = a.rooms(scale, entry)
+	} else if o.Layout == "cave" {
+		a.chambers(scale, entry)
 	} else if o.Layout == "mountain" && o.Peak {
 		a.peak(scale)
 	} else {
@@ -172,10 +178,21 @@ func (e *Editor) planArea(o RoomOptions, p RoomPlan, w, h int) (RoomPlan, error)
 			}
 		}
 	}
+	if !built {
+		a.solidify()
+	}
 	a.connected(entry)
+	if !built {
+		a.solidify() // sealed pockets leave thin rock behind
+	}
 
 	surface, massif := e.Brushes.Ground(o.Surface), e.Brushes.Ground(o.Massif)
-	floors, rocks := e.areaGrounds(surface, false), e.areaGrounds(massif, true)
+	floors, rocks := e.alikeOnly(e.areaGrounds(surface, false), o.Base), e.alikeOnly(e.areaGrounds(massif, true), 0)
+	patch := e.Brushes.Ground(o.Patch)
+	patches := e.alikeOnly(e.areaGrounds(patch, false), 0)
+	if o.Patch != "" && len(patches.ids) == 0 {
+		return p, errors.New("Escolha um segundo piso transitável.")
+	}
 	if o.Surface == "" && roomFloor(e.itemType(o.Floor)) {
 		surface = e.Brushes.GroundOf(o.Floor)
 	} else if len(floors.ids) == 0 {
@@ -192,24 +209,28 @@ func (e *Editor) planArea(o RoomOptions, p RoomPlan, w, h int) (RoomPlan, error)
 		if wall == nil && !roomWall(e.itemType(o.WallItem)) {
 			return p, errors.New("Escolha uma parede ou um bloco sólido.")
 		}
-		if wall != nil && o.Door {
-			align := wallVertical
-			if side == "north" || side == "south" {
-				align = wallHorizontal
-			}
-			p.DoorID = uint32(wall.doorFor(align, doorTypeNormal, true))
-			if e.itemType(p.DoorID) == nil {
-				p.DoorID = 0
-			}
-		}
 	} else if len(rocks.ids) == 0 && (o.Massif != "" || !roomWall(e.itemType(o.WallItem))) {
 		return p, errors.New("Escolha um terreno bloqueado ou um ID de bloco sólido.")
+	}
+
+	var doorAt map[int]uint32
+	if built {
+		doorAt = e.areaDoors(o, wall, &a, append(doors, entry))
+		p.DoorID = doorAt[entry.y*w+entry.x]
+	}
+	if !built && len(rocks.ids) > 0 {
+		e.widen(o, &a, entry, surface, massif)
+	}
+	second := make([]bool, w*h)
+	if !built && len(patches.ids) > 0 {
+		second = a.patched(o)
 	}
 
 	// Generate the full footprint first. Wall connections and terrain borders
 	// must see the final neighbours, including corners on the other side of a chunk.
 	p.Tiles = make([]TileSpec, w*h)
 	brushes := make([]*GroundBrush, w*h)
+	corners := make([]bool, w*h)
 	outline := make([]bool, w*h)
 	for i := range p.Tiles {
 		x, y := i%w, i/w
@@ -224,15 +245,17 @@ func (e *Editor) planArea(o RoomOptions, p RoomPlan, w, h int) (RoomPlan, error)
 		if built {
 			if a.open[i] {
 				tile.Ground = o.Floor
-				if x == entry.x && y == entry.y && p.DoorID != 0 {
-					outline[i] = true
-				}
+				outline[i] = doorAt[i] != 0
 			} else {
 				for _, n := range neighbors8 {
 					if a.free(x+n[0], y+n[1]) {
 						outline[i] = true
-						tile.Ground = o.Floor
-						break
+						// The outside shows beside the wall of an outer corner.
+						corners[i] = o.Surface != "" && !a.free(x-1, y) && !a.free(x+1, y) && !a.free(x, y-1) && !a.free(x, y+1)
+						if !corners[i] {
+							tile.Ground = o.Floor
+							break
+						}
 					}
 				}
 			}
@@ -243,6 +266,9 @@ func (e *Editor) planArea(o RoomOptions, p RoomPlan, w, h int) (RoomPlan, error)
 			} else {
 				tile.Items = []uint32{o.WallItem}
 			}
+		} else if second[i] {
+			tile.Ground = uint32(patches.pick(a.rng))
+			brushes[i] = patch
 		}
 	}
 	if built {
@@ -252,8 +278,8 @@ func (e *Editor) planArea(o RoomOptions, p RoomPlan, w, h int) (RoomPlan, error)
 			}
 			x, y := i%w, i/w
 			id := o.WallItem
-			if x == entry.x && y == entry.y {
-				id = p.DoorID
+			if door := doorAt[i]; door != 0 {
+				id = door
 			} else if wall != nil {
 				mask := 0
 				for _, n := range wallNeighborOffsets {
@@ -270,7 +296,7 @@ func (e *Editor) planArea(o RoomOptions, p RoomPlan, w, h int) (RoomPlan, error)
 			p.Tiles[i].Items = []uint32{id}
 		}
 	}
-	if o.BorderStyle != "off" && (built || len(rocks.ids) > 0) {
+	if o.BorderStyle != "off" && (built || len(rocks.ids) > 0 || len(patches.ids) > 0) {
 		if built {
 			for i, tile := range p.Tiles {
 				brushes[i] = e.Brushes.GroundOf(tile.Ground)
@@ -294,10 +320,10 @@ func (e *Editor) planArea(o RoomOptions, p RoomPlan, w, h int) (RoomPlan, error)
 func (e *Editor) areaBorders(o RoomOptions, p *RoomPlan, brushes []*GroundBrush, a *areaMask) {
 	tiles := p.Tiles
 	w, h := a.w, a.h
-	for i := range tiles {
+	place := func(i int) {
 		t := &tiles[i]
-		if o.Layout == "dungeon" && (a.open[i] || len(t.Items) > 0) {
-			continue
+		if len(t.Items) > 0 || (o.Layout == "dungeon" && a.open[i]) { // walls and blocks
+			return
 		}
 		cliffs := (o.BorderStyle == "cliffs" || (o.BorderStyle == "" && o.Layout == "mountain")) && a.open[i]
 		plan := e.planBorders(t.Pos, brushes[i], cliffs, func(pos otmap.Position) *GroundBrush {
@@ -317,6 +343,60 @@ func (e *Editor) areaBorders(o RoomOptions, p *RoomPlan, brushes []*GroundBrush,
 			t.Items = append(t.Items, uint32(id))
 		}
 	}
+	for i := range tiles {
+		place(i)
+	}
+	// A border left out to keep the way free may fit once the ones around it
+	// are placed.
+	left := slices.Compact(a.skipped)
+	a.skipped = nil
+	for _, i := range left {
+		if !a.route[i] && a.canBlock(i%w, i/w) {
+			p.Borders -= len(tiles[i].Items)
+			tiles[i].Items = nil
+			place(i)
+		} else {
+			a.skipped = append(a.skipped, i)
+		}
+	}
+}
+
+// maxWidenings bounds the passes that make room for borders.
+const maxWidenings = 6
+
+// widen removes rock where a border piece that blocks the way would have to
+// be left out, which shows as a square notch in the rock or shore.
+func (e *Editor) widen(o RoomOptions, a *areaMask, entry roomPoint, surface, massif *GroundBrush) {
+	o.BorderStyle = "cliffs" // the terrain is the same for every border style
+	for range maxWidenings {
+		plan := RoomPlan{Tiles: make([]TileSpec, len(a.open))}
+		brushes := make([]*GroundBrush, len(a.open))
+		for i, open := range a.open {
+			plan.Tiles[i].Pos, _ = o.Box.From.Add(i%a.w, i/a.w, 0)
+			brushes[i] = massif
+			if open {
+				brushes[i] = surface
+			}
+		}
+		trial := *a
+		trial.open = slices.Clone(a.open)
+		trial.skipped = nil
+		e.areaBorders(o, &plan, brushes, &trial)
+		changed := false
+		for _, i := range trial.skipped {
+			for _, d := range neighbors8 {
+				x, y := i%a.w+d[0], i/a.w+d[1]
+				if x > 0 && y > 0 && x < a.w-1 && y < a.h-1 && !a.open[y*a.w+x] && (roomPoint{x, y}) != a.summit {
+					a.open[y*a.w+x], changed = true, true
+				}
+			}
+		}
+		if !changed {
+			return
+		}
+		a.solidify()
+		a.connected(entry)
+	}
 }
 
 func (e *Editor) areaBorderIDs(plan borderPlan, a *areaMask, i int) []uint16 {
@@ -331,6 +411,7 @@ func (e *Editor) areaBorderIDs(plan borderPlan, a *areaMask, i int) []uint16 {
 		// space along the banks but keep the route and narrow passes open.
 		if a.open[i] && item.Flags.Has(otitems.FlagUnpassable) {
 			if a.route[i] || !a.canBlock(i%w, i/w) {
+				a.skipped = append(a.skipped, i)
 				continue
 			}
 			a.open[i] = false
@@ -363,4 +444,74 @@ func (e *Editor) decorateExisting(o RoomOptions, w, h int) (RoomPlan, error) {
 		return p, errors.New("Nenhum local livre. Selecione piso existente e escolha objetos e densidade.")
 	}
 	return p, nil
+}
+
+// alikeOnly leaves out the variants that do not look like the main one: a
+// brush may hold light and dark grass, which in a random mix make a
+// checkerboard. main 0 takes the likeliest variant.
+func (e *Editor) alikeOnly(list chanceList, main uint32) chanceList {
+	if e.Alike == nil || len(list.ids) == 0 {
+		return list
+	}
+	base := list.likeliest()
+	if main <= 0xFFFF && list.has(uint16(main)) {
+		base = uint16(main)
+	}
+	var out chanceList
+	for i, id := range list.ids {
+		weight := list.cumulative[i]
+		if i > 0 {
+			weight -= list.cumulative[i-1]
+		}
+		if id == base || e.Alike(base, id) {
+			out.total += weight
+			out.ids = append(out.ids, id)
+			out.cumulative = append(out.cumulative, out.total)
+		}
+	}
+	return out
+}
+
+// areaDoors returns the door item of the openings in walls and keeps the
+// tiles in front of every opening free.
+func (e *Editor) areaDoors(o RoomOptions, wall *WallBrush, a *areaMask, doors []roomPoint) map[int]uint32 {
+	at := map[int]uint32{}
+	for _, d := range doors {
+		align := wallVertical
+		if a.free(d.x, d.y-1) || a.free(d.x, d.y+1) {
+			align = wallHorizontal
+		}
+		for _, step := range orthogonalSteps {
+			if x, y := d.x+step[0], d.y+step[1]; a.free(x, y) {
+				a.route[y*a.w+x] = true
+			}
+		}
+		if wall == nil || !o.Door {
+			continue
+		}
+		if id := uint32(wall.doorFor(align, doorTypeNormal, true)); e.itemType(id) != nil {
+			at[d.y*a.w+d.x] = id
+		}
+	}
+	return at
+}
+
+// patched returns the cells of the second ground.
+func (a *areaMask) patched(o RoomOptions) []bool {
+	if !o.PatchPath {
+		return a.spots(patchShare)
+	}
+	path := make([]bool, len(a.open))
+	for i, route := range a.route {
+		if !route {
+			continue
+		}
+		// The trail is a line one tile wide: border pieces need two.
+		for _, d := range [4][2]int{{0, 0}, {1, 0}, {0, 1}, {1, 1}} {
+			if x, y := i%a.w+d[0], i/a.w+d[1]; a.free(x, y) {
+				path[y*a.w+x] = true
+			}
+		}
+	}
+	return path
 }

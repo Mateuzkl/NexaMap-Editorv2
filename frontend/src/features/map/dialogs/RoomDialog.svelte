@@ -4,6 +4,7 @@
 	import {
 		MapService,
 		samePos,
+		type AreaStyle,
 		type RoomMaterials,
 		type RoomOptions,
 		type RoomPreview,
@@ -20,7 +21,8 @@
 	const height = box.to.y - box.from.y + 1;
 	const sides: Record<string, string> = { north: "Norte", east: "Leste", south: "Sul", west: "Oeste" };
 	const layouts = [
-		{ key: "dungeon", title: "Salas", hint: "Plantas e corredores" },
+		{ key: "dungeon", title: "Salas", hint: "Cômodos com portas" },
+		{ key: "teleport", title: "Sala de TP", hint: "Portais e luzes" },
 		{ key: "cave", title: "Caverna", hint: "Túneis e câmaras" },
 		{ key: "mountain", title: "Montanha", hint: "Rochas e trilhas" },
 		{ key: "forest", title: "Floresta", hint: "Vegetação e lagos" },
@@ -34,7 +36,8 @@
 	const layout = $derived(mode === "dungeon" ? interior : mode);
 	const generated = $derived(["cave", "mountain", "forest", "dungeon"].includes(layout));
 	const existing = $derived(mode === "borders" || mode === "decorate");
-	const outdoors = $derived(mode !== "dungeon" && !existing);
+	const built = $derived(mode === "dungeon" || mode === "teleport");
+	const outdoors = $derived(!built && !existing);
 	let borderStyle = $state("auto");
 	let peak = $state(true);
 	let decoratePeak = $state(true);
@@ -43,6 +46,19 @@
 	let density = $state(19);
 	let surface = $state("");
 	let massif = $state("");
+	let base = $state(0);
+	let patch = $state("");
+	let patchPath = $state(false);
+	let portals = $state(0);
+	let teleport = $state(0);
+	let lamp = $state(0);
+	// Styles are the materials the open map itself uses together.
+	let style = $state.raw<AreaStyle>();
+	const styles = $derived((materials?.styles ?? []).filter((s) => s.kind === (built ? "built" : mode)));
+	const patches = $derived([
+		...(style?.patches ?? []),
+		...(materials?.surfaces ?? []).filter((name) => name !== surface && !style?.patches?.includes(name)),
+	]);
 	let objects = $state<number[]>([]);
 	let collection = $state("cave");
 	let extra = $state(0);
@@ -54,15 +70,32 @@
 
 	function palette(key: string) {
 		collection = key;
-		objects = [...(materials?.objects?.[key] ?? [])];
+		objects = [...((key === "style" ? style?.objects : materials?.objects?.[key]) ?? [])];
 		extra = 0;
+	}
+
+	function useStyle(next: AreaStyle) {
+		style = next;
+		floor = next.floor;
+		patch = "";
+		if (next.wall) {
+			wall = next.wall;
+		} else {
+			base = next.floor;
+			surface = next.surface;
+			massif = next.massif;
+		}
+		if (next.objects?.length) palette("style");
 	}
 
 	function choose(key: string) {
 		mode = key;
 		borderStyle = ["cave", "mountain", "borders"].includes(key) ? "cliffs" : "auto";
 		entrance = "auto";
-		density = key === "forest" ? 35 : key === "dungeon" ? 14 : 19;
+		density = key === "forest" ? 30 : 19;
+		style = undefined;
+		base = 0;
+		patch = "";
 		const surfaces = materials?.surfaces ?? [];
 		const rocks = materials?.massifs ?? [];
 		const preferred = key === "cave" ? "cave" : "grass";
@@ -71,7 +104,8 @@
 			rocks.find((s) => s.toLowerCase() === (key === "forest" ? "sea" : "mountain")) ??
 			rocks.find((s) => s.toLowerCase().includes("mountain")) ??
 			"";
-		palette(key === "decorate" ? "forest" : key);
+		palette(key === "decorate" ? "forest" : key === "teleport" ? "dungeon" : key);
+		if (styles[0]) useStyle(styles[0]);
 	}
 
 	function addObject(id: number) {
@@ -120,6 +154,13 @@
 		decoration,
 		pillar: layout === "hall" ? pillar : 0,
 		carpet: carpetFits ? carpet : "",
+		base: surface ? base : 0,
+		patch: outdoors ? patch : "",
+		patchPath,
+		hugging: materials?.hugging ?? [],
+		portals: Number.isInteger(portals) ? portals : 0,
+		teleport,
+		lamp,
 	});
 	const canApply = $derived(validSeed && !!preview && !stale && !saving && (!preview.replaced || replace));
 
@@ -132,6 +173,8 @@
 				carpet = data.carpets?.find((name) => name.toLowerCase() === "red carpet") ?? "";
 				wall = data.walls?.[0] ?? "";
 				wallItem = data.wallItem;
+				teleport = data.teleport;
+				lamp = data.lamp;
 				choose(mode);
 			})
 			.catch((err) => (error = errorMessage(err)));
@@ -201,11 +244,29 @@
 	</div>
 	<div class="body">
 		<fieldset disabled={!materials || saving}>
+			{#if styles.length}
+				<div class="field">
+					Combinações do seu mapa
+					<div class="styles">
+						{#each styles as option (option)}
+							<button
+								class="style"
+								class:chosen={style === option}
+								aria-pressed={style === option}
+								title="{option.wall || `${option.surface} + ${option.massif}`} · visto {option.count}×"
+								onclick={() => useStyle(option)}
+							>
+								<ItemIcon id={option.floor} size={27} /><ItemIcon id={option.solid} size={27} />
+							</button>
+						{/each}
+					</div>
+				</div>
+			{/if}
 			{#if mode === "dungeon"}
 				<label class="field"
 					>Planta
 					<select class="t-input" bind:value={interior} onchange={() => (entrance = "auto")}>
-						<option value="dungeon">Salas interligadas · aleatórias</option>
+						<option value="dungeon">Cômodos com portas · aleatórios</option>
 						<option value="room">Sala retangular</option>
 						<option value="hall" disabled={Math.min(width, height) < 7}>Salão com colunas · 7 × 7</option>
 						<option value="corridor" disabled={Math.min(width, height) < 7 || Math.max(width, height) < 11}
@@ -247,7 +308,7 @@
 			{#if generated}
 				<label class="field"
 					>{mode === "dungeon" ? "Terreno externo" : "Terreno"}
-					<select class="t-input" bind:value={surface}>
+					<select class="t-input" bind:value={surface} onchange={() => (base = 0)}>
 						<option value="">ID de piso…</option>
 						{#each materials?.surfaces ?? [] as name}<option value={name}>{name}</option>{/each}
 					</select>
@@ -264,18 +325,45 @@
 						<ItemPicker bind:value={wallItem} placeholder="ID do bloco sólido" />
 					{/if}
 				{/if}
+				{#if outdoors}
+					<label class="field"
+						>Segundo piso
+						<select class="t-input" bind:value={patch}>
+							<option value="">Nenhum</option>
+							{#each patches as name (name)}<option value={name}>{name}</option>{/each}
+						</select>
+					</label>
+					{#if patch && !(mode === "mountain" && peak)}
+						<label class="row"><input type="checkbox" bind:checked={patchPath} /> Usar como trilha</label>
+					{/if}
+				{/if}
 				<label class="field"
-					>Escala do terreno · {scale}
+					>{mode === "dungeon" ? "Tamanho dos cômodos" : "Escala do terreno"} · {scale}
 					<input type="range" min="6" max="28" bind:value={scale} />
 				</label>
 			{/if}
-			{#if mode === "dungeon" || (outdoors && !surface)}
+			{#if mode === "teleport"}
+				<label class="field"
+					>Teleportes
+					<input class="t-input" type="number" min="0" max="99" bind:value={portals} />
+					<small>0 preenche a parede do fundo. Defina o destino de cada um depois.</small>
+				</label>
+				<div class="field">Portal <ItemPicker bind:value={teleport} placeholder="ID do teleporte" /></div>
+				<div class="field">
+					<div class="row">
+						Luz entre os portais
+						{#if lamp}<button class="t-btn" onclick={() => (lamp = 0)}>Limpar</button>{/if}
+					</div>
+					<ItemPicker bind:value={lamp} placeholder="Opcional · nome ou ID" />
+				</div>
+			{/if}
+			{#if built || (outdoors && !surface)}
 				<div class="field">
 					Piso
 					<ItemPicker bind:value={floor} placeholder="Nome ou ID do piso" />
 				</div>
 			{/if}
-			{#if mode === "dungeon"}
+			{#if built}
 				<label class="field"
 					>Parede
 					<select class="t-input" bind:value={wall}>
@@ -306,7 +394,7 @@
 					</select>
 				</label>
 			{/if}
-			{#if mode === "dungeon"}
+			{#if built}
 				<label class="row"
 					><input type="checkbox" disabled={!wall} bind:checked={door} /> Usar porta se disponível</label
 				>
@@ -347,8 +435,9 @@
 				<label class="field"
 					>Conjunto de objetos
 					<select class="t-input" value={collection} onchange={(e) => palette(e.currentTarget.value)}>
-						{#each layouts.filter((t) => t.key !== "decorate" && t.key !== "borders") as t}<option
-								value={t.key}>{t.title}</option
+						{#if style?.objects?.length}<option value="style">Do seu mapa</option>{/if}
+						{#each layouts.filter((t) => materials?.objects?.[t.key]) as t}<option value={t.key}
+								>{t.title}</option
 							>{/each}
 					</select>
 				</label>
@@ -414,6 +503,7 @@
 					{#if preview.entrance}
 						· <span>Entrada ao {sides[preview.entrance].toLowerCase()}</span> ·
 						{preview.doorId ? `Porta ${preview.doorId}` : "Passagem livre"}
+						{#if preview.portals}· {preview.portals} teleportes{/if}
 					{/if}
 				</div>
 				{#if outdoors && borderStyle !== "off" && !preview.borders}
@@ -555,6 +645,23 @@
 	}
 	.seed input {
 		width: 128px;
+	}
+	.styles {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px;
+	}
+	.style {
+		cursor: pointer;
+		display: flex;
+		padding: 2px;
+		background: rgba(0, 0, 0, 0.26);
+		border: 1px solid var(--ui-border, #475564);
+		border-radius: 4px;
+	}
+	.style.chosen,
+	.style:hover {
+		border-color: var(--gold);
 	}
 	.objects {
 		display: flex;

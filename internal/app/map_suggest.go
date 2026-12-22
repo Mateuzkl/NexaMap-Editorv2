@@ -431,6 +431,21 @@ func lookDistance(left, right spriteLook) float64 {
 		100*math.Abs(left.cover-right.cover)
 }
 
+// maxGroundMix is the largest difference of two ground variants that can lie
+// side by side at random without showing a checkerboard.
+const maxGroundMix = 22
+
+// same reports whether two grounds can be mixed. Unknown looks can.
+func (cache *lookCache) same(data *mapData, first, second uint32) bool {
+	cache.mu.Lock()
+	defer cache.mu.Unlock()
+	if cache.project != data.project || cache.looks == nil {
+		cache.project, cache.looks = data.project, map[uint32]spriteLook{}
+	}
+	left, right := cache.look(data, data.items, first), cache.look(data, data.items, second)
+	return !left.ok || !right.ok || lookDistance(left, right) <= maxGroundMix
+}
+
 // visualScores returns a 0..1 visual similarity score against baseID for each
 // candidate item ID using cached sprite average color, opacity coverage, and
 // dimensions.

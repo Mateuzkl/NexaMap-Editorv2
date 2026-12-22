@@ -11,6 +11,10 @@ type areaMask struct {
 	w, h        int
 	open, route []bool
 	rng         *rand.Rand
+	// skipped lists the cells whose border was left out to keep the way free.
+	skipped []int
+	// summit is the rock cell a standalone mountain always keeps.
+	summit roomPoint
 }
 
 func (a *areaMask) inside(x, y int) bool { return x >= 0 && x < a.w && y >= 0 && y < a.h }
@@ -30,18 +34,15 @@ func (a *areaMask) stamp(cx, cy, rx, ry int, round bool) {
 
 // The connecting line takes cardinal steps even along a diagonal so it can
 // never squeeze through the meeting point of two solid corners.
-func (a *areaMask) connect(p, q roomPoint, width int, angular bool) {
-	horizontal := a.rng.IntN(2) == 0
+func (a *areaMask) connect(p, q roomPoint, width int) {
 	for {
-		a.stamp(p.x, p.y, width, width, !angular)
+		a.stamp(p.x, p.y, width, width, false)
 		i := p.y*a.w + p.x
 		a.open[i], a.route[i] = true, true
 		if p == q {
 			return
 		}
-		if !angular {
-			horizontal = a.rng.IntN(2) == 0
-		}
+		horizontal := a.rng.IntN(2) == 0
 		switch {
 		case p.y == q.y || (horizontal && p.x != q.x):
 			if p.x < q.x {
@@ -63,8 +64,8 @@ func distance2(p, q roomPoint) int {
 }
 
 // Place chambers in jittered cells and link each to the closest earlier
-// chamber. Caves get an extra pass to round off the rock between chambers.
-func (a *areaMask) chambers(scale int, entry roomPoint, cave bool) {
+// chamber. An extra pass rounds off the rock between chambers.
+func (a *areaMask) chambers(scale int, entry roomPoint) {
 	cols, rows := max(1, (a.w-2+scale/2)/scale), max(1, (a.h-2+scale/2)/scale)
 	centers := []roomPoint{}
 	for row := range rows {
@@ -75,36 +76,26 @@ func (a *areaMask) chambers(scale int, entry roomPoint, cave bool) {
 			axis := func(i, n, span int) (int, int) {
 				start, stop := 1+i*(span-2)/n, 1+(i+1)*(span-2)/n
 				size := stop - start
-				radius := max(1, (size-2)/2-a.rng.IntN(max(1, size/5)))
-				if cave {
-					radius += a.rng.IntN(2)
-				}
+				radius := max(1, (size-2)/2-a.rng.IntN(max(1, size/5))) + a.rng.IntN(2)
 				center := (start+stop)/2 + a.rng.IntN(max(1, size/3)) - size/6
 				return max(2, min(center, span-3)), radius
 			}
 			x, rx := axis(col, cols, a.w)
 			y, ry := axis(row, rows, a.h)
 			center := roomPoint{x, y}
-			a.stamp(x, y, rx, ry, cave)
-			if cave {
-				for range 4 {
-					a.stamp(x+a.rng.IntN(rx*2+1)-rx, y+a.rng.IntN(ry*2+1)-ry, max(1, rx/2), max(1, ry/2), true)
-				}
-			} else {
-				// Add a smaller offset wing to vary the footprint of each room.
-				a.stamp(x+(2*a.rng.IntN(2)-1)*rx, y+(2*a.rng.IntN(2)-1)*ry, max(1, rx/2), max(1, ry/2), false)
+			a.stamp(x, y, rx, ry, true)
+			for range 4 {
+				a.stamp(x+a.rng.IntN(rx*2+1)-rx, y+a.rng.IntN(ry*2+1)-ry, max(1, rx/2), max(1, ry/2), true)
 			}
 			if len(centers) > 0 {
 				near := closestCenter(centers, center)
-				a.connect(center, near, 1, !cave)
+				a.connect(center, near, 1)
 			}
 			centers = append(centers, center)
 		}
 	}
-	a.connect(entry, closestCenter(centers, entry), 1, !cave)
-	if cave {
-		a.smooth()
-	}
+	a.connect(entry, closestCenter(centers, entry), 1)
+	a.smooth()
 }
 
 func closestCenter(points []roomPoint, p roomPoint) roomPoint {
@@ -153,6 +144,7 @@ func (a *areaMask) peak(scale int) {
 	a.smooth()
 	cx, cy := a.w/2, a.h/2
 	a.open[cy*a.w+cx] = false
+	a.summit = roomPoint{cx, cy}
 }
 
 func (a *areaMask) outdoors(scale int, entry roomPoint, forest bool) {
@@ -193,7 +185,7 @@ func (a *areaMask) outdoors(scale int, entry roomPoint, forest bool) {
 				p.x = depth - 1 - v
 			}
 		}
-		a.connect(last, p, 1, false)
+		a.connect(last, p, 1)
 		last = p
 	}
 }

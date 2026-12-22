@@ -33,6 +33,17 @@ type RoomOptions struct {
 	Pillar       uint32   `json:"pillar"`
 	Carpet       string   `json:"carpet"`
 	Decoration   uint32   `json:"decoration"`
+	// Base is the main variant of the surface (0: the likeliest one).
+	Base uint32 `json:"base"`
+	// Patch is a second ground in spots or, with PatchPath, along the trail.
+	Patch     string `json:"patch"`
+	PatchPath bool   `json:"patchPath"`
+	// Hugging lists the objects that only stand at walls.
+	Hugging []uint32 `json:"hugging"`
+	// Portals is the number of teleports of a teleport room (0: as many as fit).
+	Portals  int    `json:"portals"`
+	Teleport uint32 `json:"teleport"`
+	Lamp     uint32 `json:"lamp"`
 }
 
 type RoomMaterials struct {
@@ -44,6 +55,12 @@ type RoomMaterials struct {
 	Objects  map[string][]uint32 `json:"objects"`
 	Walls    []string            `json:"walls"`
 	WallItem uint32              `json:"wallItem"`
+	// Styles, Teleport, Lamp and Hugging (objects that stand at walls) are
+	// learned from the open map.
+	Styles   []AreaStyle `json:"styles"`
+	Teleport uint32      `json:"teleport"`
+	Lamp     uint32      `json:"lamp"`
+	Hugging  []uint32    `json:"hugging"`
 }
 
 func roomFloor(t *otitems.Type) bool {
@@ -141,6 +158,7 @@ func (e *Editor) RoomMaterials() RoomMaterials {
 		m.Floor = cmp.Or(tiled, named, fallback)
 	}
 	e.areaMaterials(&m)
+	e.learnAreas(&m)
 	return m
 }
 
@@ -181,6 +199,7 @@ type RoomPlan struct {
 	borderEdits     []areaBorderEdit
 	Entrance        string
 	DoorID          uint32
+	Portals         int
 	Replaced        int
 	OutsideWalkable bool
 }
@@ -276,8 +295,22 @@ func (e *Editor) PlanRoom(o RoomOptions) (RoomPlan, error) {
 			return p, errors.New("Escolha um objeto decorativo válido.")
 		}
 	}
-	if o.Layout != "room" && o.Layout != "hall" && o.Layout != "corridor" {
+	if !slices.Contains([]string{"room", "hall", "corridor", "teleport"}, o.Layout) {
 		return p, errors.New("Modelo de sala inválido.")
+	}
+	if o.Layout == "teleport" {
+		if min(w, h) < 7 {
+			return p, errors.New("A sala de teleportes precisa de pelo menos 7 × 7 tiles.")
+		}
+		if !portalItem(e.itemType(o.Teleport)) {
+			return p, errors.New("Escolha um item de teleporte.")
+		}
+		if o.Portals < 0 {
+			return p, errors.New("Quantidade de teleportes inválida.")
+		}
+		if o.Lamp != 0 && !e.areaObject(e.itemType(o.Lamp)) {
+			return p, errors.New("Escolha uma luz decorativa válida.")
+		}
 	}
 	if o.Layout == "hall" && min(w, h) < 7 {
 		return p, errors.New("O salão com colunas precisa de pelo menos 7 × 7 tiles.")
@@ -351,7 +384,13 @@ func (e *Editor) PlanRoom(o RoomOptions) (RoomPlan, error) {
 	// A centered runner stops before the door, columns and corner objects.
 	rugX, rugY := w/2, h/2
 	rx, ry := (w-5)/2, (h-5)/2
-	if o.Layout != "room" {
+	if o.Layout == "teleport" {
+		if horizontal {
+			rx = 1
+		} else {
+			ry = 1
+		}
+	} else if o.Layout != "room" {
 		if horizontal {
 			rx = 1
 		} else {
@@ -364,11 +403,27 @@ func (e *Editor) PlanRoom(o RoomOptions) (RoomPlan, error) {
 	onRug := func(x, y int) bool {
 		return carpet != nil && rx >= 1 && ry >= 1 && x >= rugX-rx && x <= rugX+rx && y >= rugY-ry && y <= rugY+ry
 	}
+	var portals portalPlan
+	if o.Layout == "teleport" {
+		_, _, width, depth := roomCoord(0, 0, w, h, p.Entrance)
+		portals = planPortals(width, depth, o.Portals)
+		p.Portals = len(portals.teleports)
+		if o.Portals > p.Portals {
+			return p, fmt.Errorf("Cabem %d teleportes nesta sala. Aumente a seleção ou reduza a quantidade.", p.Portals)
+		}
+	}
+	keep := make([]bool, w*h)
 	p.Tiles = make([]TileSpec, 0, w*h)
 	for y := range h {
 		for x := range w {
 			pos := posAt(x0+x, y0+y, z)
 			tile := TileSpec{Pos: pos, Ground: o.Floor}
+			if (x == 0 || x == w-1) && (y == 0 || y == h-1) {
+				// What was there shows beside the wall of an outer corner.
+				if old := e.Map.Tile(pos); old != nil && roomFloor(e.itemType(old.Ground.ID)) {
+					tile.Ground = old.Ground.ID
+				}
+			}
 			if isWall(x, y) {
 				id := o.WallItem
 				if (roomPoint{x, y}) == entry {
@@ -388,6 +443,10 @@ func (e *Editor) PlanRoom(o RoomOptions) (RoomPlan, error) {
 					}
 				}
 				tile.Items = []uint32{id}
+			} else if o.Layout == "teleport" && portals.has(portals.teleports, x, y, w, h, p.Entrance) {
+				tile.Items = []uint32{o.Teleport}
+			} else if o.Layout == "teleport" && o.Lamp != 0 && portals.has(portals.lamps, x, y, w, h, p.Entrance) {
+				tile.Items = []uint32{o.Lamp}
 			} else if onRug(x, y) {
 				mask := 0
 				for _, n := range neighborOffsets8 {
@@ -399,10 +458,11 @@ func (e *Editor) PlanRoom(o RoomOptions) (RoomPlan, error) {
 			} else if o.Decoration != 0 && (x == 1 || x == w-2) && (y == 1 || y == h-2) {
 				tile.Items = []uint32{o.Decoration}
 			}
+			keep[y*w+x] = o.Layout == "teleport" && portals.front(x, y, w, h, p.Entrance)
 			p.Tiles = append(p.Tiles, tile)
 		}
 	}
-	e.scatterObjects(o, &p, w, h, nil)
+	e.scatterObjects(o, &p, w, h, keep)
 	return p, nil
 }
 

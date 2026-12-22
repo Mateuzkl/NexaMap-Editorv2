@@ -66,6 +66,7 @@ export type {
 	QuickReplaceChoice,
 	Rect,
 	RoomMaterials,
+	AreaStyle,
 	RoomOptions,
 	Settings as EditorSettings,
 	Statistics,
