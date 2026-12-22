@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Thing } from "../api";
 import {
-	editedBone,
+	editedPoint,
 	applyMountProps,
 	hasNegativeBones,
 	mountProps,
@@ -84,10 +84,10 @@ describe("placeMounted", () => {
 		expect(offsetForMountAt([-7, -3], place({ client: "dll" }))).toEqual([7, 3]);
 	});
 
-	it("keeps a stored negative bone axis until it is edited", () => {
-		expect(editedBone({ x: 4, y: -5 }, 6, -5, 100)).toEqual({ x: 6, y: -5 });
-		expect(editedBone({ x: 4, y: -5 }, 4, -6, 100)).toEqual({ x: 4, y: 0 });
-		expect(editedBone({ x: 4, y: 5 }, 200, 5, 100)).toEqual({ x: 100, y: 5 });
+	it("keeps a stored axis outside the limits until it is edited", () => {
+		expect(editedPoint({ x: 4, y: -5 }, 6, -5, 0, 100)).toEqual({ x: 6, y: -5 });
+		expect(editedPoint({ x: 4, y: -5 }, 4, -6, 0, 100)).toEqual({ x: 4, y: 0 });
+		expect(editedPoint({ x: 4, y: 300 }, -200, 300, -100, 100)).toEqual({ x: -100, y: 300 });
 	});
 
 	it("adds the bones only when both have them, plus 32 px per tile of width between them", () => {

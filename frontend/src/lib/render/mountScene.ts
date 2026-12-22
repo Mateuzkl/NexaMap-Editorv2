@@ -2,6 +2,7 @@
 // Ports Outfit::draw and ThingType::draw of AstraClient and OTClient/OTCv8.
 import type { FrameGroup, Thing } from "../api";
 import { frameGroupAt } from "../thing";
+import { clamp } from "../util/math";
 import { previewDurations } from "./animator";
 import { blendOver } from "./compose";
 
@@ -57,11 +58,11 @@ export function applyMountProps(props: Thing["props"], edited: MountProps): void
 }
 
 /**
- * The bone after an edit. Clients read bones unsigned, so an edit never makes
- * one negative; a stored negative axis stays until it is edited itself.
+ * An offset or bone after an edit, within min and max. A stored axis outside
+ * of them stays until it is edited itself.
  */
-export function editedBone(stored: { x: number; y: number }, x: number, y: number, limit: number) {
-	const axis = (value: number, before: number) => (value === before ? before : Math.min(Math.max(value, 0), limit));
+export function editedPoint(stored: { x: number; y: number }, x: number, y: number, min: number, max: number) {
+	const axis = (value: number, before: number) => (value === before ? before : clamp(value, min, max) || 0);
 	return { x: axis(x, stored.x), y: axis(y, stored.y) };
 }
 

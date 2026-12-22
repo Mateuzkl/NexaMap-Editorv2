@@ -16,7 +16,7 @@
 		hasNegativeBones,
 		isNegative,
 		mountProps,
-		editedBone,
+		editedPoint,
 		offsetForMountAt,
 		placeMounted,
 		sameMountProps,
@@ -36,7 +36,6 @@
 	import Select from "../../lib/ui/Select.svelte";
 	import VirtualGrid from "../../lib/ui/VirtualGrid.svelte";
 	import { toCss } from "../../lib/pixelscale";
-	import { clamp } from "../../lib/util/math";
 	import MountScene from "./MountScene.svelte";
 
 	const DIRECTIONS = ["North", "East", "South", "West"];
@@ -181,18 +180,17 @@
 		edits[id] = next;
 	}
 
-	const limit = (value: number) => clamp(value, -OFFSET_LIMIT, OFFSET_LIMIT) || 0;
-
 	function setOffset(id: number, x: number, y: number) {
 		edit(id, (props) => {
-			props.offsetX = limit(x);
-			props.offsetY = limit(y);
+			const stored = { x: props.offsetX, y: props.offsetY };
+			({ x: props.offsetX, y: props.offsetY } = editedPoint(stored, x, y, -OFFSET_LIMIT, OFFSET_LIMIT));
 		});
 	}
 
 	function setBone(id: number, x: number, y: number) {
 		edit(id, (props) => {
-			props.bones[direction] = editedBone(props.bones[direction], x, y, OFFSET_LIMIT);
+			// Clients read bones unsigned.
+			props.bones[direction] = editedPoint(props.bones[direction], x, y, 0, OFFSET_LIMIT);
 		});
 	}
 
