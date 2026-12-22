@@ -269,13 +269,7 @@ func (w *textWriter) sector(gameMap *Map, key sectorKey) ([]byte, error) {
 	return out, nil
 }
 
-func appendCoords(out []byte, pos Position) []byte {
-	out = strconv.AppendUint(out, uint64(pos.X), 10)
-	out = append(out, ' ')
-	out = strconv.AppendUint(out, uint64(pos.Y), 10)
-	out = append(out, ' ')
-	return strconv.AppendUint(out, uint64(pos.Z), 10)
-}
+func appendCoords(out []byte, pos Position) []byte { return appendXYZ(out, pos, ' ') }
 
 func appendArea(out []byte, kind string, pos Position, spawn *Spawn) []byte {
 	out = append(out, kind...)

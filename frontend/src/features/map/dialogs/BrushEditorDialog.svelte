@@ -273,6 +273,22 @@
 	>
 {/snippet}
 
+{#snippet collectionsRow()}
+	<div class="row">
+		<span class="t-label lbl">Collections</span>
+		<div class="grow">
+			<TagPicker
+				plain
+				allowCustom
+				value={collections}
+				options={tilesets.map((tileset) => ({ tag: tileset }))}
+				placeholder="none · type to add or create"
+				onchange={(chosen) => (collections = chosen)}
+			/>
+		</div>
+	</div>
+{/snippet}
+
 {#snippet head(step: number, title: string, hint = "")}
 	<div class="sh">
 		<span class="st">{step}. {title}</span>{#if hint}<span class="t-label hint">{hint}</span>{/if}
@@ -363,19 +379,7 @@
 					The selected items become one doodad, placed with its top-left tile at the cursor.
 				</p>
 				{#if isNew}
-					<div class="row">
-						<span class="t-label lbl">Collections</span>
-						<div class="grow">
-							<TagPicker
-								plain
-								allowCustom
-								value={collections}
-								options={tilesets.map((tileset) => ({ tag: tileset }))}
-								placeholder="none · type to add or create"
-								onchange={(chosen) => (collections = chosen)}
-							/>
-						</div>
-					</div>
+					{@render collectionsRow()}
 				{/if}
 			{:else}
 				{#if brush.type === "ground"}
@@ -743,19 +747,7 @@
 								/>
 							</div>
 						{/if}
-						<div class="row">
-							<span class="t-label lbl">Collections</span>
-							<div class="grow">
-								<TagPicker
-									plain
-									allowCustom
-									value={collections}
-									options={tilesets.map((tileset) => ({ tag: tileset }))}
-									placeholder="none · type to add or create"
-									onchange={(chosen) => (collections = chosen)}
-								/>
-							</div>
-						</div>
+						{@render collectionsRow()}
 						{#if brush.type === "ground"}
 							<div class="row">
 								<span class="t-label lbl">Z-order</span><NumberField

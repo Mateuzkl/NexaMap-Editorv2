@@ -51,6 +51,13 @@ function chunkRange(range: TileRange): TileRange {
 	};
 }
 
+/** The chunks of a tile range, starting at whole blocks (null: all of it is off the map). */
+function blockSpan(range: TileRange, blockSize: number): TileRange | null {
+	if (range.x1 < 0 || range.y1 < 0) return null;
+	const span = chunkRange(range);
+	return { ...span, x0: span.x0 - (span.x0 % blockSize), y0: span.y0 - (span.y0 % blockSize) };
+}
+
 interface ChunkPlan {
 	signature: string;
 	/** Chunks a side of what is drawn: 1, or BLOCK_CHUNKS far out. */
@@ -464,15 +471,13 @@ export class MapRenderer {
 	private chunksInView(scene: Scene, camera: Camera, z: number, plan: ChunkPlan): GeoChunk[] {
 		const { signature, blockSize, underneath } = plan;
 		// Sprites reach up and left of their tile: take the chunks right and below too.
-		const range = camera.tiles(z, 1, 3);
+		const span = blockSpan(camera.tiles(z, 1, 3), blockSize);
 		const out: GeoChunk[] = [];
-		if (range.x1 < 0 || range.y1 < 0) return out;
-		const span = chunkRange(range);
-		const alignToBlock = (chunk: number) => chunk - (chunk % blockSize);
+		if (!span) return out;
 		// Row by row: a sprite only overlaps tiles up and left of it, which
 		// this order has already drawn, as a tile by tile walk would.
-		for (let chunkY = alignToBlock(span.y0); chunkY <= span.y1; chunkY += blockSize) {
-			for (let chunkX = alignToBlock(span.x0); chunkX <= span.x1; chunkX += blockSize) {
+		for (let chunkY = span.y0; chunkY <= span.y1; chunkY += blockSize) {
+			for (let chunkX = span.x0; chunkX <= span.x1; chunkX += blockSize) {
 				const key = chunkKey(chunkX, chunkY, z);
 				if (blockSize === 1) {
 					// Tiles of the floor in view feed the overlays and previews.
@@ -514,13 +519,11 @@ export class MapRenderer {
 	 * next to the view, loaded while idle so changing floors finds them. */
 	private chunksNearby(scene: Scene, camera: Camera, z: number, plan: ChunkPlan): GeoChunk[] {
 		const { signature, blockSize } = plan;
-		const range = camera.tiles(z, 1, 3);
+		const span = blockSpan(camera.tiles(z, 1, 3), blockSize);
 		const out: GeoChunk[] = [];
-		if (range.x1 < 0 || range.y1 < 0) return out;
-		const span = chunkRange(range);
-		const alignToBlock = (chunk: number) => chunk - (chunk % blockSize);
-		for (let chunkY = alignToBlock(span.y0); chunkY <= span.y1; chunkY += blockSize) {
-			for (let chunkX = alignToBlock(span.x0); chunkX <= span.x1; chunkX += blockSize) {
+		if (!span) return out;
+		for (let chunkY = span.y0; chunkY <= span.y1; chunkY += blockSize) {
+			for (let chunkX = span.x0; chunkX <= span.x1; chunkX += blockSize) {
 				const key = chunkKey(chunkX, chunkY, z) + (blockSize > 1 ? GEO_BLOCK : 0);
 				const chunk = scene.geo.get(key, signature);
 				if (chunk) out.push(chunk);

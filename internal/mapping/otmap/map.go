@@ -274,20 +274,19 @@ func (m *Map) Bounds() (minX, minY, maxX, maxY int, ok bool) {
 }
 
 func (m *Map) SortedTowns() []*Town {
-	out := make([]*Town, 0, len(m.Towns))
-	for _, town := range m.Towns {
-		out = append(out, town)
-	}
-	slices.SortFunc(out, func(left, right *Town) int { return cmp.Compare(left.ID, right.ID) })
-	return out
+	return sortedByID(m.Towns, func(town *Town) uint32 { return town.ID })
 }
 
 func (m *Map) SortedHouses() []*House {
-	out := make([]*House, 0, len(m.Houses))
-	for _, house := range m.Houses {
-		out = append(out, house)
+	return sortedByID(m.Houses, func(house *House) uint32 { return house.ID })
+}
+
+func sortedByID[T any](entries map[uint32]*T, id func(*T) uint32) []*T {
+	out := make([]*T, 0, len(entries))
+	for _, entry := range entries {
+		out = append(out, entry)
 	}
-	slices.SortFunc(out, func(left, right *House) int { return cmp.Compare(left.ID, right.ID) })
+	slices.SortFunc(out, func(left, right *T) int { return cmp.Compare(id(left), id(right)) })
 	return out
 }
 

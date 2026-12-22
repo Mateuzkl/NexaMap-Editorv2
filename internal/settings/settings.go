@@ -362,15 +362,7 @@ func (st *Store) ItemsOTB(clientPath string) string {
 }
 
 func (st *Store) SetItemsOTB(clientPath, otbPath string) error {
-	if clientPath == "" {
-		return nil
-	}
-	st.mu.Lock()
-	defer st.mu.Unlock()
-	if st.settings.ItemsOTB == nil {
-		st.settings.ItemsOTB = map[string]string{}
-	}
-	return st.setClientFile(st.settings.ItemsOTB, clientPath, otbPath)
+	return st.setClientFile(func(settings *Settings) *map[string]string { return &settings.ItemsOTB }, clientPath, otbPath)
 }
 
 func (st *Store) ItemsXML(clientPath string) string {
@@ -380,23 +372,25 @@ func (st *Store) ItemsXML(clientPath string) string {
 }
 
 func (st *Store) SetItemsXML(clientPath, xmlPath string) error {
+	return st.setClientFile(func(settings *Settings) *map[string]string { return &settings.ItemsXML }, clientPath, xmlPath)
+}
+
+// setClientFile remembers a file of a client ("": forgets it) in the map
+// field returns.
+func (st *Store) setClientFile(field func(*Settings) *map[string]string, clientPath, path string) error {
 	if clientPath == "" {
 		return nil
 	}
 	st.mu.Lock()
 	defer st.mu.Unlock()
-	if st.settings.ItemsXML == nil {
-		st.settings.ItemsXML = map[string]string{}
+	files := field(&st.settings)
+	if *files == nil {
+		*files = map[string]string{}
 	}
-	return st.setClientFile(st.settings.ItemsXML, clientPath, xmlPath)
-}
-
-// setClientFile remembers a file of a client ("": forgets it).
-func (st *Store) setClientFile(files map[string]string, clientPath, path string) error {
 	if path == "" {
-		delete(files, fsutil.PathKey(clientPath))
+		delete(*files, fsutil.PathKey(clientPath))
 	} else {
-		files[fsutil.PathKey(clientPath)] = path
+		(*files)[fsutil.PathKey(clientPath)] = path
 	}
 	return st.saveLocked()
 }

@@ -1029,9 +1029,9 @@
 	.labels {
 		pointer-events: none;
 	}
-	.varianthint {
+	.varianthint,
+	.pickhint {
 		position: absolute;
-		bottom: 28px;
 		left: 50%;
 		transform: translateX(-50%);
 		padding: 3px 10px;
@@ -1040,16 +1040,11 @@
 		color: var(--gold);
 		pointer-events: none;
 	}
+	.varianthint {
+		bottom: 28px;
+	}
 	.pickhint {
-		position: absolute;
 		top: 6px;
-		left: 50%;
-		transform: translateX(-50%);
-		padding: 3px 10px;
-		background: rgba(0, 0, 0, 0.75);
-		border: 1px solid var(--gold);
-		color: var(--gold);
-		pointer-events: none;
 	}
 	.emptyhint {
 		position: absolute;

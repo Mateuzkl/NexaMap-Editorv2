@@ -169,11 +169,13 @@ func appendHexByte(out []byte, value byte) []byte {
 	return append(out, '\\', 'x', digits[value>>4], digits[value&15])
 }
 
-func appendPosition(out []byte, pos Position) []byte {
+func appendPosition(out []byte, pos Position) []byte { return appendXYZ(out, pos, ',') }
+
+func appendXYZ(out []byte, pos Position, separator byte) []byte {
 	out = strconv.AppendUint(out, uint64(pos.X), 10)
-	out = append(out, ',')
+	out = append(out, separator)
 	out = strconv.AppendUint(out, uint64(pos.Y), 10)
-	out = append(out, ',')
+	out = append(out, separator)
 	return strconv.AppendUint(out, uint64(pos.Z), 10)
 }
 

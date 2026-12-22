@@ -188,25 +188,17 @@ func (a *Analysis) Key5(x, y int) int { return Key5(a.Walk, a.W, a.H, x, y) }
 func (a *Analysis) Key3(x, y int) int { return Key3(a.Walk, a.W, a.H, x, y) }
 
 // Key5 encodes the 5x5 walkability neighborhood around (x,y) into a 25-bit mask.
-func Key5(walk []bool, w, h, x, y int) int {
-	k := 0
-	for dy := -2; dy <= 2; dy++ {
-		for dx := -2; dx <= 2; dx++ {
-			xx, yy := x+dx, y+dy
-			k <<= 1
-			if xx >= 0 && xx < w && yy >= 0 && yy < h && walk[yy*w+xx] {
-				k |= 1
-			}
-		}
-	}
-	return k
-}
+func Key5(walk []bool, w, h, x, y int) int { return neighborhood(walk, w, h, x, y, 2) }
 
 // Key3 encodes the 3x3 walkability neighborhood around (x,y) into a 9-bit mask.
-func Key3(walk []bool, w, h, x, y int) int {
+func Key3(walk []bool, w, h, x, y int) int { return neighborhood(walk, w, h, x, y, 1) }
+
+// neighborhood encodes the walkability around (x,y) up to radius cells away,
+// one bit per cell, row by row.
+func neighborhood(walk []bool, w, h, x, y, radius int) int {
 	k := 0
-	for dy := -1; dy <= 1; dy++ {
-		for dx := -1; dx <= 1; dx++ {
+	for dy := -radius; dy <= radius; dy++ {
+		for dx := -radius; dx <= radius; dx++ {
 			xx, yy := x+dx, y+dy
 			k <<= 1
 			if xx >= 0 && xx < w && yy >= 0 && yy < h && walk[yy*w+xx] {

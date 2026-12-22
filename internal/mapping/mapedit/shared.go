@@ -91,21 +91,7 @@ func sharedState(pos otmap.Position, tile *otmap.Tile) TileState {
 	}
 	shared := tile.Clone()
 	shared.State = 0
-	shared.Ground.Selected = false
-	for i := range shared.Items {
-		shared.Items[i].Selected = false
-	}
-	if shared.Ext != nil {
-		for i := range shared.Ext.Creatures {
-			shared.Ext.Creatures[i].Selected = false
-		}
-		if shared.Ext.Spawn != nil {
-			shared.Ext.Spawn.Selected = false
-		}
-		if shared.Ext.SpawnNPC != nil {
-			shared.Ext.SpawnNPC.Selected = false
-		}
-	}
+	shared.SetSelected(false)
 	return TileState{Pos: pos, Tile: shared}
 }
 

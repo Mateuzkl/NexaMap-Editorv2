@@ -174,9 +174,7 @@ func (t *Tile) Selected() bool {
 }
 
 func (t *Tile) SetSelected(on bool) {
-	if t.Ground.ID != 0 {
-		t.Ground.Selected = on
-	}
+	t.Ground.Selected = on && t.Ground.ID != 0
 	for i := range t.Items {
 		t.Items[i].Selected = on
 	}

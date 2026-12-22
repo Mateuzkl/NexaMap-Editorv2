@@ -141,18 +141,7 @@ func (g *Generator) generate() *Result {
 	origin := Point2D{(g.w - g.a.W) / 2, (g.h - g.a.H) / 2}
 
 	if g.o.Mode == ModeExpand {
-		for y := 0; y < g.a.H; y++ {
-			for x := 0; x < g.a.W; x++ {
-				s := y*g.a.W + x
-				d := (origin.Y+y)*g.w + origin.X + x
-				g.corr[d] = s
-				g.kind[d] = kindIdentity
-				if g.a.Walk[s] {
-					g.walk[d] = true
-					g.walkCount++
-				}
-			}
-		}
+		g.copySource(origin)
 	} else {
 		var start *RoomShape
 		var multi []*RoomShape
@@ -266,27 +255,38 @@ func (g *Generator) anyLagging() bool {
 	return false
 }
 
-func (g *Generator) setupEnvelope() {
-	x1, y1 := math.MaxInt32, math.MaxInt32
-	x2, y2 := -1, -1
-	for i, w := range g.walk {
-		if !w {
-			continue
-		}
-		x, y := i%g.w, i/g.w
-		if x < x1 {
-			x1 = x
-		}
-		if x > x2 {
-			x2 = x
-		}
-		if y < y1 {
-			y1 = y
-		}
-		if y > y2 {
-			y2 = y
+// copySource puts the analyzed hunt on the canvas with its corner at origin.
+func (g *Generator) copySource(origin Point2D) {
+	for y := 0; y < g.a.H; y++ {
+		for x := 0; x < g.a.W; x++ {
+			s := y*g.a.W + x
+			d := (origin.Y+y)*g.w + origin.X + x
+			g.corr[d] = s
+			g.kind[d] = kindIdentity
+			if g.a.Walk[s] {
+				g.walk[d] = true
+				g.walkCount++
+			}
 		}
 	}
+}
+
+// walkBounds returns the corners of the walkable cells (x1 and y1 are
+// math.MaxInt32 when there are none).
+func (g *Generator) walkBounds() (x1, y1, x2, y2 int) {
+	x1, y1 = math.MaxInt32, math.MaxInt32
+	for i, walk := range g.walk {
+		if walk {
+			x, y := i%g.w, i/g.w
+			x1, y1 = min(x1, x), min(y1, y)
+			x2, y2 = max(x2, x), max(y2, y)
+		}
+	}
+	return x1, y1, x2, y2
+}
+
+func (g *Generator) setupEnvelope() {
+	x1, y1, x2, y2 := g.walkBounds()
 	if x1 == math.MaxInt32 {
 		g.cx, g.cy = float64(g.w)/2.0, float64(g.h)/2.0
 		return

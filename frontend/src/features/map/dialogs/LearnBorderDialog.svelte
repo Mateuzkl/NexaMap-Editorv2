@@ -327,6 +327,27 @@
 	});
 </script>
 
+{#snippet edgeSlot(edge: string)}
+	{@const itemId = edges[edge] ?? 0}
+	{@const slot = transition?.slots?.find((s) => s.edge === edge)}
+	<button
+		class="lb-slot"
+		class:on={selectedEdge === edge}
+		class:filled={itemId > 0}
+		class:warn={slot?.ambiguous}
+		onclick={() => (selectedEdge = edge)}
+		title="{EDGE_LABELS[edge]} ({edge}){itemId ? ` · ID ${itemId}` : ' · empty'}"
+	>
+		{#if itemId > 0}
+			<ItemIcon id={itemId} size={32} crisp />
+		{:else}
+			<span class="lb-dash">—</span>
+		{/if}
+		<small>{edge.toUpperCase()}</small>
+		{#if itemId > 0}<span class="lb-id">{itemId}</span>{/if}
+	</button>
+{/snippet}
+
 {#snippet mapEdgeSlot(edge: string, draft: MapBorderDraft)}
 	{@const id = draft.edges[edge] ?? 0}
 	<button
@@ -411,24 +432,7 @@
 										<span>Ground</span>
 									</div>
 								{:else}
-									{@const itemId = edges[edge] ?? 0}
-									{@const slot = transition?.slots?.find((s) => s.edge === edge)}
-									<button
-										class="lb-slot"
-										class:on={selectedEdge === edge}
-										class:filled={itemId > 0}
-										class:warn={slot?.ambiguous}
-										onclick={() => (selectedEdge = edge)}
-										title="{EDGE_LABELS[edge]} ({edge}){itemId ? ` · ID ${itemId}` : ' · empty'}"
-									>
-										{#if itemId > 0}
-											<ItemIcon id={itemId} size={32} crisp />
-										{:else}
-											<span class="lb-dash">—</span>
-										{/if}
-										<small>{edge.toUpperCase()}</small>
-										{#if itemId > 0}<span class="lb-id">{itemId}</span>{/if}
-									</button>
+									{@render edgeSlot(edge)}
 								{/if}
 							{/each}
 						</div>
@@ -436,24 +440,7 @@
 						<div class="lb-sub">Diagonal Inner Corners (DNW / DNE / DSW / DSE)</div>
 						<div class="lb-grid4">
 							{#each DIAGS as edge}
-								{@const itemId = edges[edge] ?? 0}
-								{@const slot = transition?.slots?.find((s) => s.edge === edge)}
-								<button
-									class="lb-slot"
-									class:on={selectedEdge === edge}
-									class:filled={itemId > 0}
-									class:warn={slot?.ambiguous}
-									onclick={() => (selectedEdge = edge)}
-									title="{EDGE_LABELS[edge]} ({edge}){itemId ? ` · ID ${itemId}` : ' · empty'}"
-								>
-									{#if itemId > 0}
-										<ItemIcon id={itemId} size={32} crisp />
-									{:else}
-										<span class="lb-dash">—</span>
-									{/if}
-									<small>{edge.toUpperCase()}</small>
-									{#if itemId > 0}<span class="lb-id">{itemId}</span>{/if}
-								</button>
+								{@render edgeSlot(edge)}
 							{/each}
 						</div>
 					</div>

@@ -131,15 +131,8 @@ func (e *Editor) Find(query FindQuery) ([]FindResult, bool) {
 				if spawn == nil {
 					continue
 				}
-				found := false
-				radius := int(spawn.Radius)
-				e.Map.EachIn(int(pos.X)-radius, int(pos.Y)-radius, int(pos.X)+radius, int(pos.Y)+radius, int(pos.Z), int(pos.Z), func(_ otmap.Position, areaTile *otmap.Tile) {
-					if len(areaTile.Creatures()) > 0 {
-						found = true
-					}
-				})
-				if !found {
-					results = append(results, FindResult{Pos: pos, ID: 0, Name: label, Detail: fmt.Sprintf("empty · r=%d", radius)})
+				if !e.spawnHasCreatures(pos, spawn) {
+					results = append(results, FindResult{Pos: pos, ID: 0, Name: label, Detail: fmt.Sprintf("empty · r=%d", spawn.Radius)})
 					if len(results) >= limit {
 						more = true
 						return
@@ -481,6 +474,19 @@ func (e *Editor) RemoveDuplicates(inSelection bool) int {
 	return removed
 }
 
+// spawnHasCreatures reports whether a creature stands in the area of the
+// spawn at pos.
+func (e *Editor) spawnHasCreatures(pos otmap.Position, spawn *otmap.Spawn) bool {
+	found := false
+	radius := int(spawn.Radius)
+	e.Map.EachIn(int(pos.X)-radius, int(pos.Y)-radius, int(pos.X)+radius, int(pos.Y)+radius, int(pos.Z), int(pos.Z), func(_ otmap.Position, tile *otmap.Tile) {
+		if len(tile.Creatures()) > 0 {
+			found = true
+		}
+	})
+	return found
+}
+
 func (e *Editor) RemoveEmptySpawns() int {
 	type spawnRef struct {
 		pos otmap.Position
@@ -496,14 +502,7 @@ func (e *Editor) RemoveEmptySpawns() int {
 			if spawn == nil {
 				continue
 			}
-			found := false
-			radius := int(spawn.Radius)
-			e.Map.EachIn(int(pos.X)-radius, int(pos.Y)-radius, int(pos.X)+radius, int(pos.Y)+radius, int(pos.Z), int(pos.Z), func(_ otmap.Position, areaTile *otmap.Tile) {
-				if len(areaTile.Creatures()) > 0 {
-					found = true
-				}
-			})
-			if !found {
+			if !e.spawnHasCreatures(pos, spawn) {
 				empty = append(empty, spawnRef{pos, npc})
 			}
 		}

@@ -431,21 +431,6 @@ func (ms *MapService) ExportSelectionOTBM(id int, path string) (string, error) {
 			}
 			t := src.Clone()
 			t.SetSelected(false)
-			t.Ground.Selected = false
-			for i := range t.Items {
-				t.Items[i].Selected = false
-			}
-			if t.Ext != nil {
-				for i := range t.Ext.Creatures {
-					t.Ext.Creatures[i].Selected = false
-				}
-				if t.Ext.Spawn != nil {
-					t.Ext.Spawn.Selected = false
-				}
-				if t.Ext.SpawnNPC != nil {
-					t.Ext.SpawnNPC.Selected = false
-				}
-			}
 			outMap.SetTile(otmap.Position{X: uint16(px), Y: uint16(py), Z: pos.Z}, t)
 		}
 		outMap.ForgetAuxFileNames()
