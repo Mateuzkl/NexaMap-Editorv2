@@ -515,6 +515,9 @@ func scanCreatureDir(ctx context.Context, root, resolvedRoot string, relCandidat
 			}
 			return nil
 		})
+		if count == 0 && visited < 1500 {
+			continue // an empty folder holds no creatures
+		}
 		details := fmt.Sprintf("%d files", count)
 		if visited >= 1500 {
 			details = fmt.Sprintf("%d+ files", count)
