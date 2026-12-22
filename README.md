@@ -60,7 +60,7 @@ Based on **[OTS Creator](https://github.com/nekiro/ots-creator)** by **Marcin Ja
 |---|---|
 | **32-bit (`uint32`) Engine** | Auto-detects & compiles 32-bit `extended-items` `.dat`/`.spr`, 4-byte `items.otb` (`serverId`, `clientId`, `rotateTo`), 32-bit `items.xml`, and hybrid dense + sparse lookup up to `4,294,967,295`. |
 | **Clients** | Every `Tibia.dat` / `Tibia.spr` version, `.otfi` features, transparency, improved animations, frame groups, and Tibia 12+ `assets/` (`appearances.dat` + LZMA sheets). |
-| **Object Editor** | Items, outfits, effects, missiles, animated live preview, bulk edit, sprite drawing, slicer, optimizer, pixel-based Compare & Merge, `.otobj` / `.obd` import & export. |
+| **Object Editor** | Items, outfits, effects, missiles, animated live preview, bulk edit, sprite drawing, slicer, optimizer, live [mount offsets](docs/mount-offsets.md), pixel-based Compare & Merge, `.otobj` / `.obd` import & export. |
 | **Map Editor** | Multi-core OTBM & git-friendly OTMAP support, **Find by Server ID / Client ID / Sprite ID**, ServerID / ClientID per-map safety, auto-border brushes, RME brush import, houses, spawns, towns, zones, waypoints, play mode, and live **Multiplayer**. |
 | **Performance Profiles** | Configurable **Performance Mode** (`Balanced`, `Low-End PC`, `High Performance`), Undo Queue Size, Undo Max Memory, Worker Threads, and Replace Count in **Settings → General**. |
 | **Workspace** | Unified Client + Server cards, read-only resource validation, saved workspace profiles, one-click map launcher, and explicit **Save / Don't Save / Cancel** confirmation dialogs. |

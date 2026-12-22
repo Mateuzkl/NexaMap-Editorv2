@@ -40,6 +40,7 @@ export type DialogName =
 	| "share"
 	| "compare"
 	| "reorder"
+	| "mounts"
 	| "replaceRefs"
 	| "exportSprites"
 	| "itemsOtb"

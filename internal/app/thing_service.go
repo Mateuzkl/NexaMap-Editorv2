@@ -91,6 +91,15 @@ func (ts *ThingService) Names(category thing.Category) (map[uint32]string, error
 	return proj.Names(category), nil
 }
 
+// MountLists returns the outfits that can ride and those that could be a mount.
+func (ts *ThingService) MountLists() (project.MountLists, error) {
+	proj, err := ts.session.Project()
+	if err != nil {
+		return project.MountLists{}, err
+	}
+	return proj.MountLists(), nil
+}
+
 func (ts *ThingService) Update(updated *thing.Thing) error {
 	return ts.editAll(func(proj *project.Project) error { return proj.UpdateThing(updated) })
 }

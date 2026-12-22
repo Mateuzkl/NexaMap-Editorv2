@@ -72,6 +72,7 @@ export function toolsMenu(): MenuEntry[] {
 		"-",
 		{ label: "Compare & merge clients…", action: commands.compare, disabled: noProject },
 		{ label: "Reorder objects…", action: () => (app.dialog = "reorder"), disabled: noProject },
+		{ label: "Mount offsets…", action: () => (app.dialog = "mounts"), disabled: noProject },
 		{ label: "Object viewer…", action: () => commands.viewObd() },
 		{ label: "Market…", action: commands.market },
 	];
