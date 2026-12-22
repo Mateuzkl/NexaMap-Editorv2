@@ -33,6 +33,8 @@ type State struct {
 	// OTBError is set by Open when the items.otb remembered for the client
 	// could not be read; the client is open without it.
 	OTBError string `json:"otbError,omitempty"`
+	// XMLError is the same for the items.xml remembered for the client.
+	XMLError string `json:"xmlError,omitempty"`
 }
 
 type clientSlot struct {
@@ -51,7 +53,11 @@ type Session struct {
 	canceled  atomic.Bool
 	exporting atomic.Int32
 	onSaved   func(project.Info)
-	// otbPaths remembers the items.otb of each client (nil: not kept).
+	// onReplaced is called after the main client was closed or replaced, for
+	// caches that keep it in memory.
+	onReplaced func()
+	// otbPaths remembers the items.otb and items.xml of each client (nil:
+	// not kept).
 	otbPaths otbPaths
 	// warnings are problems found while starting, until the window asks.
 	warnings []string
@@ -60,6 +66,8 @@ type Session struct {
 type otbPaths interface {
 	ItemsOTB(client string) string
 	SetItemsOTB(client, otb string) error
+	ItemsXML(client string) string
+	SetItemsXML(client, xml string) error
 }
 
 // Warn keeps a problem found while starting (a damaged settings file) for
@@ -122,7 +130,17 @@ func (s *Session) setClient(slot *clientSlot, proj *project.Project) {
 		proj.TakeDelta() // a new client replaces everything anyway
 	}
 	if hadPrevious {
-		go debug.FreeOSMemory()
+		replaced := s.onReplaced
+		if slot != &s.main {
+			replaced = nil
+		}
+		// Not waited for: the map editor may be loading a map.
+		go func() {
+			if replaced != nil {
+				replaced()
+			}
+			debug.FreeOSMemory()
+		}()
 	}
 	s.rev.Add(1)
 	state := s.state(slot)
@@ -170,6 +188,15 @@ func (s *Session) ItemsOTB() string {
 	return ""
 }
 
+// notRemembered tells that a file was attached or detached but the settings
+// could not keep it (nil when they did).
+func notRemembered(name string, err error) error {
+	if err == nil {
+		return nil
+	}
+	return fmt.Errorf("the change of %s works until the client is closed, but could not be saved for the next time: %w", name, err)
+}
+
 // attachItemsOTB attaches the items.otb at path to the open client ("":
 // detaches it) and remembers it for the client.
 func (s *Session) attachItemsOTB(path string) error {
@@ -183,7 +210,7 @@ func (s *Session) attachItemsOTB(path string) error {
 		return fmt.Errorf("items.otb: %w", err)
 	}
 	s.Changed()
-	return s.rememberOTB(proj.Info().DatPath, path)
+	return notRemembered("items.otb", s.rememberOTB(proj.Info().DatPath, path))
 }
 
 func (s *Session) rememberedOTB(client string) string {
@@ -198,6 +225,36 @@ func (s *Session) rememberOTB(client, otb string) error {
 		return nil
 	}
 	return s.otbPaths.SetItemsOTB(client, otb)
+}
+
+// attachItemsXML attaches the items.xml at path to the open client ("":
+// detaches it) and remembers it for the client.
+func (s *Session) attachItemsXML(path string) error {
+	proj, err := s.Project()
+	if err != nil {
+		return err
+	}
+	if path == "" {
+		proj.DetachXML()
+	} else if _, err := proj.AttachXML(path); err != nil {
+		return fmt.Errorf("items.xml: %w", err)
+	}
+	s.Changed()
+	return notRemembered("items.xml", s.rememberXML(proj.Info().DatPath, path))
+}
+
+func (s *Session) rememberedXML(client string) string {
+	if s.otbPaths == nil || client == "" {
+		return ""
+	}
+	return s.otbPaths.ItemsXML(client)
+}
+
+func (s *Session) rememberXML(client, xml string) error {
+	if s.otbPaths == nil || client == "" {
+		return nil
+	}
+	return s.otbPaths.SetItemsXML(client, xml)
 }
 
 func (s *Session) Set(proj *project.Project) { s.setClient(&s.main, proj) }

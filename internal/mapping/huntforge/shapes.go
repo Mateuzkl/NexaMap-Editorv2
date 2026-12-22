@@ -157,18 +157,7 @@ func (g *Generator) generateShaped() *Result {
 	target := int(float64(g.a.WalkArea) * math.Max(1.0, g.o.AreaFactor))
 	g.target = target
 	origin := Point2D{reach, reach}
-	for y := 0; y < g.a.H; y++ {
-		for x := 0; x < g.a.W; x++ {
-			s := y*g.a.W + x
-			d := (origin.Y+y)*g.w + origin.X + x
-			g.corr[d] = s
-			g.kind[d] = kindIdentity
-			if g.a.Walk[s] {
-				g.walk[d] = true
-				g.walkCount++
-			}
-		}
-	}
+	g.copySource(origin)
 	g.recomputeDistance()
 	g.setupEnvelope()
 	g.ax, g.ay = 1e9, 1e9
@@ -273,26 +262,7 @@ func (g *Generator) generateShaped() *Result {
 	}
 
 	if float64(g.walkCount) < float64(target)*0.85 {
-		x1, y1 := math.MaxInt32, math.MaxInt32
-		x2, y2 := 0, 0
-		for i, wk := range g.walk {
-			if !wk {
-				continue
-			}
-			x, y := i%g.w, i/g.w
-			if x < x1 {
-				x1 = x
-			}
-			if x > x2 {
-				x2 = x
-			}
-			if y < y1 {
-				y1 = y
-			}
-			if y > y2 {
-				y2 = y
-			}
-		}
+		x1, y1, x2, y2 := g.walkBounds()
 		radius := float64(max(x2-x1, y2-y1))/2.0*1.05 + float64(w)
 		g.ax, g.ay = radius, radius
 		g.envScale = 1.0

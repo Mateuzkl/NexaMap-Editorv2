@@ -269,13 +269,7 @@ func (w *textWriter) sector(gameMap *Map, key sectorKey) ([]byte, error) {
 	return out, nil
 }
 
-func appendCoords(out []byte, pos Position) []byte {
-	out = strconv.AppendUint(out, uint64(pos.X), 10)
-	out = append(out, ' ')
-	out = strconv.AppendUint(out, uint64(pos.Y), 10)
-	out = append(out, ' ')
-	return strconv.AppendUint(out, uint64(pos.Z), 10)
-}
+func appendCoords(out []byte, pos Position) []byte { return appendXYZ(out, pos, ' ') }
 
 func appendArea(out []byte, kind string, pos Position, spawn *Spawn) []byte {
 	out = append(out, kind...)
@@ -297,8 +291,8 @@ func appendCreature(out []byte, pos Position, creature Creature) []byte {
 		out = append(out, " spawntime="...)
 		out = strconv.AppendInt(out, int64(creature.SpawnTime), 10)
 	}
-	if direction := min(int(creature.Direction), len(directionNames)-1); direction != 0 {
-		out = append(append(out, " dir="...), directionNames[direction]...)
+	if creature.HasDirection() {
+		out = append(append(out, " dir="...), directionNames[min(int(creature.Direction), len(directionNames)-1)]...)
 	}
 	if creature.Weight != 0 {
 		out = append(out, " weight="...)

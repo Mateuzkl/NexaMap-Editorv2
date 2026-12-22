@@ -112,14 +112,18 @@ class Cache {
 					this.queued.delete(id);
 				}
 			} catch {
+				if (generation !== this.generation) return;
 				for (const id of batch) this.queued.delete(id);
 			}
 		}
 		if (generation === this.generation) this.onload();
 	}
 
+	/** Answers on the way hold the old looks: they are dropped and asked for again. */
 	clear(): void {
+		this.generation++;
 		this.map.clear();
+		this.queued.clear();
 	}
 
 	dispose(): void {
@@ -127,9 +131,7 @@ class Cache {
 			clearTimeout(this.timer);
 			this.timer = 0;
 		}
-		this.generation++;
-		this.map.clear();
-		this.queued.clear();
+		this.clear();
 	}
 }
 

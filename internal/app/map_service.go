@@ -66,7 +66,23 @@ type MapService struct {
 
 func NewMapService(session *Session, store *MapStore) *MapService {
 	session.Warn(store.problem)
-	return &MapService{session: session, store: store, maps: map[int]*openMap{}, data: map[otitems.Mode]*mapData{}}
+	ms := &MapService{session: session, store: store, maps: map[int]*openMap{}, data: map[otitems.Mode]*mapData{}}
+	session.onReplaced = ms.forgetClient
+	return ms
+}
+
+// forgetClient drops the item data and looks of clients that are not open
+// any more: they keep the whole client in memory.
+func (ms *MapService) forgetClient() {
+	ms.mu.Lock()
+	defer ms.mu.Unlock()
+	proj, _ := ms.session.Project()
+	for mode, data := range ms.data {
+		if data.project != proj {
+			delete(ms.data, mode)
+		}
+	}
+	ms.looks.forget(proj)
 }
 
 // get returns an open map and the item data of its mode. The caller holds

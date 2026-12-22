@@ -96,14 +96,6 @@ func TestAddItemStacksLikeTheServer(t *testing.T) {
 	}
 }
 
-func TestAddBorderItemPutsItAtTheBottom(t *testing.T) {
-	tile := &otmap.Tile{Items: tileopsItems(wallH, stoneID)}
-	addBorderItem(tile, borderS)
-	if want := []uint16{borderS, wallH, stoneID}; !slices.Equal(itemIDs(tile), want) {
-		t.Errorf("items = %v, want %v", itemIDs(tile), want)
-	}
-}
-
 func TestCleanBordersRemovesOnlyBordersAtTheBottom(t *testing.T) {
 	for _, testCase := range []struct {
 		name  string
@@ -217,10 +209,10 @@ func TestTileHasWallCarpetTable(t *testing.T) {
 		if got := e.hasWall(tile); got != testCase.wantWall {
 			t.Errorf("%s: hasWall = %v, want %v", testCase.name, got, testCase.wantWall)
 		}
-		if got := e.hasCarpet(tile); got != testCase.wantCarpet {
+		if got := e.hasJoined(tile, &carpetKind); got != testCase.wantCarpet {
 			t.Errorf("%s: hasCarpet = %v, want %v", testCase.name, got, testCase.wantCarpet)
 		}
-		if got := e.hasTable(tile); got != testCase.wantTable {
+		if got := e.hasJoined(tile, &tableKind); got != testCase.wantTable {
 			t.Errorf("%s: hasTable = %v, want %v", testCase.name, got, testCase.wantTable)
 		}
 	}

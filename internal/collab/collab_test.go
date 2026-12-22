@@ -2,6 +2,7 @@ package collab
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"math/rand/v2"
@@ -328,7 +329,7 @@ func TestCodecRoundTrip(t *testing.T) {
 				Attrs: []otmap.Attr{{Key: "k", Type: otmap.AttrFloat, Num: 1.5}},
 				Raw:   []otmap.RawAttr{{Code: 9, Data: []byte{1, 2}}},
 			}}},
-			Ext: &otmap.TileExt{Creatures: []otmap.Creature{{Name: "Rat", NPC: true, SpawnTime: -1, Direction: 2, Weight: 3}}, SpawnNPC: &otmap.Spawn{Radius: 2}, Zones: []uint16{4}},
+			Ext: &otmap.TileExt{Creatures: []otmap.Creature{{Name: "Rat", NPC: true, SpawnTime: -1, Direction: 2, Weight: 3}, {Name: "Guard", NPC: true, ExplicitNorth: true}, {Name: "Clerk", NPC: true}}, SpawnNPC: &otmap.Spawn{Radius: 2}, Zones: []uint16{4}},
 		}},
 		{Pos: otmap.Position{X: 5, Y: 6, Z: 7}},
 	}, Meta: &mapedit.MetaData{Width: 10, Description: "d", Towns: []otmap.Town{{ID: 1, Name: "T"}}, Houses: []otmap.House{{ID: 2, Beds: 3}}, Zones: []otmap.Zone{{ID: 1, Name: "z"}}}}
@@ -341,6 +342,9 @@ func TestCodecRoundTrip(t *testing.T) {
 	}
 	if !mapedit.SameTile(decoded.Tiles[0].Tile, edit.Tiles[0].Tile) || decoded.Tiles[1].Tile != nil {
 		t.Fatalf("tiles: %+v", decoded.Tiles)
+	}
+	if creatures := decoded.Tiles[0].Tile.Creatures(); len(creatures) != 3 || !creatures[1].ExplicitNorth || creatures[1].Direction != 0 || creatures[2].HasDirection() || creatures[0].Direction != 2 {
+		t.Fatalf("creatures: %+v (a given north differs from no direction)", creatures)
 	}
 	if decoded.Meta == nil || decoded.Meta.Houses[0].Beds != 3 || decoded.Meta.Zones[0].Name != "z" {
 		t.Fatalf("meta: %+v", decoded.Meta)
@@ -387,5 +391,29 @@ func TestBrowseFindsLocalHost(t *testing.T) {
 	}
 	if len(found) != 1 || found[0].Name != "lan" || !strings.HasSuffix(found[0].Address, ":1234") {
 		t.Fatalf("found %+v", found)
+	}
+}
+
+func TestGuestLetInWhileTheSessionEnds(t *testing.T) {
+	session := startHost(t, otmap.New(64, 64), "")
+	session.host.Close()
+	near, far := net.Pipe()
+	defer far.Close()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		// check passed before Close: join must look again.
+		session.host.join(newConn(tls.Server(near, serverTLS(session.host.config.Certificate))), hello{Name: "late"}, "")
+	}()
+	guest := newConn(tls.Client(far, clientTLS("", new(string))))
+	kind, _, err := guest.receiveUpTo(maxHello, handshakeTime)
+	if err != nil || kind != kindReject {
+		t.Fatalf("got kind %d, %v; want a refusal", kind, err)
+	}
+	_ = far.Close()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the guest stays connected to an ended session")
 	}
 }

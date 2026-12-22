@@ -1,6 +1,11 @@
 package project
 
-import "github.com/nekiro/ots-creator/internal/core/thing"
+import (
+	"slices"
+
+	"github.com/nekiro/ots-creator/internal/core/thing"
+	"github.com/nekiro/ots-creator/internal/formats/itemsxml"
+)
 
 const maxHistory = 200
 
@@ -8,6 +13,13 @@ type thingChange struct {
 	category      thing.Category
 	id            uint32
 	before, after *thing.Thing // nil when the slot does not exist
+}
+
+// xmlChange is an edit of the items.xml entry of the item with an id on
+// disk (nil: the entry as the file has it).
+type xmlChange struct {
+	id            uint32
+	before, after *itemsxml.Item
 }
 
 type spriteChange struct {
@@ -25,8 +37,14 @@ type historyEntry struct {
 	lenAfter     map[thing.Category]int
 	things       []thingChange
 	sprites      []spriteChange
+	xml          []xmlChange
 	spritesCount [2]uint32 // before, after
 	itemMoves    map[uint32]uint32
+}
+
+// empty reports whether applying the entry changes nothing.
+func (entry *historyEntry) empty() bool {
+	return len(entry.things) == 0 && len(entry.sprites) == 0 && len(entry.xml) == 0 && entry.spritesCount[0] == entry.spritesCount[1]
 }
 
 type history struct {
@@ -69,6 +87,37 @@ func (h *history) atClean() bool { return h.top() == h.clean }
 func (h *history) canUndo() bool { return len(h.undo) > 0 }
 func (h *history) canRedo() bool { return len(h.redo) > 0 }
 func (h *history) clear()        { h.undo, h.redo, h.clean = nil, nil, nil }
+
+// dropXML forgets the items.xml changes: they belong to a file that is not
+// attached any more. Steps that changed nothing else go away.
+func (h *history) dropXML() {
+	keep := func(entry *historyEntry) bool {
+		entry.xml = nil
+		return !entry.empty()
+	}
+	undo := h.undo[:0:0]
+	for _, entry := range h.undo {
+		if keep(entry) {
+			undo = append(undo, entry)
+		} else if entry == h.clean {
+			h.clean = (&history{undo: undo}).top()
+		}
+	}
+	// The redo stack runs backwards: its last entry follows the undo stack.
+	var redo []*historyEntry
+	before := (&history{undo: undo}).top()
+	for i := len(h.redo) - 1; i >= 0; i-- {
+		entry := h.redo[i]
+		if keep(entry) {
+			redo = append(redo, entry)
+			before = entry
+		} else if entry == h.clean {
+			h.clean = before
+		}
+	}
+	slices.Reverse(redo)
+	h.undo, h.redo = undo, redo
+}
 
 // recorder builds an edit while an operation mutates the project. It
 // remembers the original state of every slot on first touch.
@@ -157,7 +206,7 @@ func (r *recorder) commit() {
 		r.entry.lenAfter[category] = len(r.project.things.Things[category])
 	}
 	r.entry.spritesCount[1] = r.project.sprites.count()
-	if len(r.entry.things) == 0 && len(r.entry.sprites) == 0 && r.entry.spritesCount[0] == r.entry.spritesCount[1] {
+	if r.entry.empty() {
 		return
 	}
 	r.project.applyMoves(r.entry.itemMoves)
@@ -201,6 +250,13 @@ func (p *Project) applyEdit(entry *historyEntry, forward bool) {
 	} else {
 		p.applyMoves(invertMoves(entry.itemMoves))
 	}
+	for _, change := range entry.xml {
+		if forward {
+			p.setXMLEdit(change.id, change.after)
+		} else {
+			p.setXMLEdit(change.id, change.before)
+		}
+	}
 	p.sprites.setCount(count)
 	for _, change := range entry.sprites {
 		p.delta.sprite(change.id)
@@ -218,25 +274,25 @@ func (p *Project) applyEdit(entry *historyEntry, forward bool) {
 func (p *Project) Undo() string {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if !p.history.canUndo() {
-		return ""
-	}
-	entry := p.history.undo[len(p.history.undo)-1]
-	p.history.undo = p.history.undo[:len(p.history.undo)-1]
-	p.applyEdit(entry, false)
-	p.history.redo = append(p.history.redo, entry)
-	return entry.label
+	return p.step(&p.history.undo, &p.history.redo, false)
 }
 
 func (p *Project) Redo() string {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if !p.history.canRedo() {
+	return p.step(&p.history.redo, &p.history.undo, true)
+}
+
+// step applies the last entry of from, moves it to to and returns its label
+// ("": from is empty).
+func (p *Project) step(from, to *[]*historyEntry, forward bool) string {
+	last := len(*from) - 1
+	if last < 0 {
 		return ""
 	}
-	entry := p.history.redo[len(p.history.redo)-1]
-	p.history.redo = p.history.redo[:len(p.history.redo)-1]
-	p.applyEdit(entry, true)
-	p.history.undo = append(p.history.undo, entry)
+	entry := (*from)[last]
+	*from = (*from)[:last]
+	p.applyEdit(entry, forward)
+	*to = append(*to, entry)
 	return entry.label
 }

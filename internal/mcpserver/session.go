@@ -116,10 +116,6 @@ type newMapArgs struct {
 	SeparateSpawns bool `json:"separateSpawns,omitempty" jsonschema:"keep monsters and NPCs in separate files (servers on client ids)"`
 }
 
-type pathArgs struct {
-	Path string `json:"path" jsonschema:"file path"`
-}
-
 type saveMapArgs struct {
 	MapArg
 	Path string `json:"path,omitempty" jsonschema:"where to save; the extension picks the format: .otbm (houses, spawns and zones are written next to it) or .otmap (sector files go to the sectors folder next to it). Empty: the map's own file"`
@@ -201,6 +197,12 @@ func (s *Server) addSessionTools(server *mcp.Server) {
 			result := map[string]any{"client": state.Info.DatPath, "version": state.Info.Version.Name}
 			if state.OTBError != "" {
 				result["itemsOtbError"] = state.OTBError
+			}
+			if state.XMLError != "" {
+				result["itemsXmlError"] = state.XMLError
+			}
+			if state.Info.ItemsXML != nil {
+				result["itemsXml"] = state.Info.ItemsXML.Path
 			}
 			return result, nil
 		})

@@ -161,6 +161,7 @@ type Brush struct {
 	ZOrder       int          `json:"zOrder,omitempty"`
 	NoRandomize  bool         `json:"noRandomize,omitempty"`
 	SoloOptional bool         `json:"soloOptional,omitempty"`
+	NoThin       bool         `json:"noThin,omitempty"`
 	Optional     *BorderRule  `json:"optional,omitempty"`
 	Borders      []BorderRule `json:"borders,omitempty"`
 
@@ -194,9 +195,17 @@ type Outfit struct {
 	Feet     uint8  `json:"feet,omitempty"`
 	Addons   uint8  `json:"addons,omitempty"`
 	Mount    uint16 `json:"mount,omitempty"`
+	// MountHead to MountFeet color a mount that has a color template.
+	MountHead uint8 `json:"mountHead,omitempty"`
+	MountBody uint8 `json:"mountBody,omitempty"`
+	MountLegs uint8 `json:"mountLegs,omitempty"`
+	MountFeet uint8 `json:"mountFeet,omitempty"`
 	// LookItem shows an item instead of an outfit (server id).
 	LookItem uint16 `json:"lookItem,omitempty"`
 }
+
+// Visible reports whether the outfit shows anything: an outfit or an item.
+func (outfit Outfit) Visible() bool { return outfit.LookType != 0 || outfit.LookItem != 0 }
 
 type CreatureType struct {
 	Name   string `json:"name"`

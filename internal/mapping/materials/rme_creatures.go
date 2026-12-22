@@ -20,7 +20,9 @@ func ParseRMECreatures(data []byte) ([]*CreatureType, error) {
 		creature.Outfit = Outfit{
 			LookType: node.U16("looktype"), Head: uint8(node.Int("lookhead")), Body: uint8(node.Int("lookbody")),
 			Legs: uint8(node.Int("looklegs")), Feet: uint8(node.Int("lookfeet")), Addons: uint8(node.Int("lookaddon")),
-			Mount: node.U16("lookmount"),
+			Mount:     node.U16("lookmount"),
+			MountHead: uint8(node.Int("lookmounthead")), MountBody: uint8(node.Int("lookmountbody")),
+			MountLegs: uint8(node.Int("lookmountlegs")), MountFeet: uint8(node.Int("lookmountfeet")),
 		}
 		// lookitem is a server id in RME.
 		creature.Outfit.LookItem = node.U16("lookitem")

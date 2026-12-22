@@ -65,10 +65,6 @@ func (ws *WorkspaceService) ScanServerRoot(serverRoot string) ServerResources {
 	return scanServerRoot(ctx, serverRoot, "", "")
 }
 
-func (ws *WorkspaceService) ListWorkspaceMaps(serverRoot string) []DetectedMap {
-	return ws.ScanServerRoot(serverRoot).Maps
-}
-
 func (ws *WorkspaceService) SaveWorkspace(profile settings.WorkspaceProfile) ([]settings.WorkspaceProfile, error) {
 	if ws.settings == nil {
 		return []settings.WorkspaceProfile{}, nil

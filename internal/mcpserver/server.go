@@ -42,14 +42,17 @@ const (
 	EventData = "data"
 	// EventShow: the editor centers its view on Pos of map ID.
 	EventShow = "show"
+	// EventResults: the editor lists Results of map ID in its find panel.
+	EventResults = "results"
 )
 
 // Event tells the editor window what an agent did.
 type Event struct {
-	Kind   string          `json:"kind"`
-	ID     int             `json:"id"`
-	Change *app.MapChange  `json:"change,omitempty"`
-	Pos    *otmap.Position `json:"pos,omitempty"`
+	Kind    string          `json:"kind"`
+	ID      int             `json:"id"`
+	Change  *app.MapChange  `json:"change,omitempty"`
+	Pos     *otmap.Position `json:"pos,omitempty"`
+	Results *Results        `json:"results,omitempty"`
 }
 
 // shutdownTimeout bounds waiting for running requests when the server stops.
@@ -159,6 +162,7 @@ func (s *Server) newMCPServer() *mcp.Server {
 	s.addSuggestTools(server)
 	s.addMaterialTools(server)
 	s.addThingTools(server)
+	s.addResultTools(server)
 	return server
 }
 
@@ -173,13 +177,15 @@ Workflow:
 4. Look at the result with render_area (an image of the area), terrain_grid (exact tile positions as text) or describe_area / get_tile, and fix what is wrong (undo, draw with erase, remove_item).
 5. validate_map finds what breaks the map in game and find_path whether players can walk somewhere; save_map writes the map, nothing is written to disk before.
 
+When the user asks where something is, show the answer in the editor: find_items with show lists found items in its find panel, show_results lists any positions (creatures, problems, places you picked) with your labels, and show_in_editor centers the view on one.
+
 When the brushes do not fit the client, paint with terrain rules instead: count_grounds and learn_terrain on an area of the map in the wanted style, then paint_terrain plans of terrain classes; the borders, walls and decoration come from the sample.
 
 Prefer brushes over raw items: they choose the right border, wall and carpet pieces. Paint grounds first, then walls, then doors, then decoration and items. To decorate in the style of the map, suggest_items tells what the map puts in such places, variants and swap_item vary an item, and complete_object adds the missing parts of a big object.
 
 New brushes: get_brush a similar one as a model, get_borders / save_border for its border, save_brush, then draw with it; add_to_tileset lists raw items in the library and save_creature adds monsters and NPCs. These are written to the brush file at once.
 
-The objects of the client (item types, outfits, effects, missiles) and their sprites can be edited too: get_thing, find_things and render_things to look at them, export_sheet to get the sprite sheet of one as a PNG, free_ids and create_thing to add one from a PNG sprite sheet, update_thing and import_sheet to change them, duplicate_things, move_things and remove_things, client_undo / client_redo, and save_client to write the client files.`
+The objects of the client (item types, outfits, effects, missiles) and their sprites can be edited too: get_thing, find_things and render_things to look at them, export_sheet to get the sprite sheet of one (or of several, into a folder) as a PNG, free_ids and create_thing to add one from a PNG sprite sheet, update_thing (properties, and the layout: patternY and the other counts) and import_sheet to change them, import_patterns to copy pattern rows from an object file or another object (an outfit's addons: row n is addon n), duplicate_things, move_things and remove_things, client_undo / client_redo, and save_client to write the client files. set_items_xml attaches the items.xml of the server: get_thing then shows the entry of an item (name, attributes) and update_item_xml edits it.`
 
 // errNoMap is returned when a tool needs a map and none is open.
 var errNoMap = errors.New("no map is open: use new_map or open_map")

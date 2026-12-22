@@ -37,7 +37,7 @@ const generateArea: MenuEntry = {
 };
 
 /** A position as the Lua table server scripts use, like RME's Copy Position. */
-export function luaPos(position: Position): string {
+function luaPos(position: Position): string {
 	return `{x = ${position.x}, y = ${position.y}, z = ${position.z}}`;
 }
 
@@ -47,6 +47,22 @@ function copy(text: string) {
 		() => toast("Clipboard is not available.", "error"),
 	);
 }
+
+/** Select all and Deselect, in the Edit and the Selection menu. */
+const selectAllEntries = (): MenuEntry[] => [
+	{
+		label: "Select everything on this floor",
+		keys: keyLabel("selectAll"),
+		action: mapCommands.selectAll,
+		disabled: noMap,
+	},
+	{
+		label: "Deselect",
+		keys: "Esc",
+		action: mapCommands.clearSelection,
+		disabled: () => !map.canDeselect,
+	},
+];
 
 type ViewToggle = { [Key in keyof ViewOptions]: ViewOptions[Key] extends boolean ? Key : never }[keyof ViewOptions];
 const toggle = (key: ViewToggle, label: string, keys?: string): MenuEntry => ({
@@ -205,18 +221,7 @@ export function mapMenus(): { label: string; items: MenuEntry[] }[] {
 				{ label: "Paste", keys: keyLabel("paste"), action: mapCommands.startPaste, disabled: noMap },
 				{ label: "Delete", keys: keyLabel("delete"), action: mapCommands.remove, disabled: noSelection },
 				"-",
-				{
-					label: "Select everything on this floor",
-					keys: keyLabel("selectAll"),
-					action: mapCommands.selectAll,
-					disabled: noMap,
-				},
-				{
-					label: "Deselect",
-					keys: "Esc",
-					action: mapCommands.clearSelection,
-					disabled: () => !map.canDeselect,
-				},
+				...selectAllEntries(),
 				"-",
 				{
 					label: "Replace items…",
@@ -335,18 +340,7 @@ export function mapMenus(): { label: string; items: MenuEntry[] }[] {
 					],
 				},
 				"-",
-				{
-					label: "Select everything on this floor",
-					keys: keyLabel("selectAll"),
-					action: mapCommands.selectAll,
-					disabled: noMap,
-				},
-				{
-					label: "Deselect",
-					keys: "Esc",
-					action: mapCommands.clearSelection,
-					disabled: () => !map.canDeselect,
-				},
+				...selectAllEntries(),
 				"-",
 				{
 					label: "Borderize selection",

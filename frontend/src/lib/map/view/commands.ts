@@ -81,7 +81,7 @@ function trackProgress(name: string, title?: string, cancel?: () => void): () =>
 }
 
 /** The tile at the center of a map's camera, or null before the map was shown. */
-export function cameraTile(id = map.activeId): Position | null {
+function cameraTile(id = map.activeId): Position | null {
 	const camera = id === null ? undefined : map.cams[id];
 	if (!camera) return null;
 	const tile = worldToTile(camera.x, camera.y, camera.floor, spriteSize());

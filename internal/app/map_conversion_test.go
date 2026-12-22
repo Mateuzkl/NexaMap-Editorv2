@@ -2,11 +2,14 @@ package app
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/nekiro/ots-creator/internal/core/otitems"
+	"github.com/nekiro/ots-creator/internal/core/project"
 	"github.com/nekiro/ots-creator/internal/formats/itemsotb"
 	"github.com/nekiro/ots-creator/internal/mapping/otmap"
 )
@@ -165,5 +168,27 @@ func TestClipboardDoesNotMixServerAndClientIDs(t *testing.T) {
 	}
 	if _, err := ms.Paste(other, otmap.Position{X: 20, Y: 20, Z: 7}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+type failingPaths struct{ otbPaths }
+
+func (failingPaths) SetItemsOTB(string, string) error { return errors.New("disk full") }
+
+func TestAttachSaysWhenOnlyRememberingFailed(t *testing.T) {
+	_, session := mapTestService(t)
+	session.otbPaths = failingPaths{}
+	proj, _ := session.Project()
+	dir := t.TempDir()
+	info := proj.Info()
+	if err := proj.Compile(project.CompileOptions{DatPath: filepath.Join(dir, "Tibia.dat"), SprPath: filepath.Join(dir, "Tibia.spr"), Version: info.Version, Features: info.Features}); err != nil {
+		t.Fatal(err)
+	}
+	err := session.attachItemsOTB(writeTestOTB(t))
+	if err == nil || !strings.Contains(err.Error(), "could not be saved") {
+		t.Fatalf("err = %v, want one that tells the file is attached", err)
+	}
+	if session.ItemsOTB() == "" {
+		t.Fatal("the items.otb is not attached")
 	}
 }

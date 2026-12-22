@@ -131,31 +131,6 @@ func (ms *MapService) cutSelection(id int, floor int) (MapChange, error) {
 	})
 }
 
-func (ms *MapService) Clipboard() *mapedit.Clip {
-	ms.mu.Lock()
-	defer ms.mu.Unlock()
-	ms.dropStaleClipboardLocked()
-	if opened := ms.maps[ms.activeID]; opened != nil && ms.clipboardMode != opened.editor.Items.Mode {
-		return nil
-	}
-	return ms.clipboard
-}
-
-// ClipboardFor returns the clipboard for map id, reporting an error if the
-// clipboard was copied from a map with an incompatible item ID mode.
-func (ms *MapService) ClipboardFor(id int) (*mapedit.Clip, error) {
-	ms.mu.Lock()
-	defer ms.mu.Unlock()
-	ms.dropStaleClipboardLocked()
-	if ms.clipboard == nil || len(ms.clipboard.Tiles) == 0 {
-		return nil, nil
-	}
-	if opened := ms.maps[id]; opened != nil && ms.clipboardMode != opened.editor.Items.Mode {
-		return nil, errClipboardModeMismatch
-	}
-	return ms.clipboard, nil
-}
-
 // ClipboardPreview returns clipboard metadata and at most maxTiles preview
 // tiles for map id. When maxTiles <= 0 or the clipboard exceeds maxTiles,
 // Tiles is omitted while TotalTiles and bounding offsets stay exact.

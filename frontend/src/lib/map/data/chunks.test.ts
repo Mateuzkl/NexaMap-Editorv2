@@ -82,6 +82,10 @@ describe("decodeChunks", () => {
 			.u8(4)
 			.u8(3)
 			.u16(9)
+			.u8(5)
+			.u8(6)
+			.u8(7)
+			.u8(8)
 			.u16(0)
 			.text8("Bob");
 		writer.u16(5).u8(1);
@@ -109,6 +113,10 @@ describe("decodeChunks", () => {
 				feet: 4,
 				addons: 3,
 				mount: 9,
+				mountHead: 5,
+				mountBody: 6,
+				mountLegs: 7,
+				mountFeet: 8,
 				lookItem: 0,
 				name: "Bob",
 			},

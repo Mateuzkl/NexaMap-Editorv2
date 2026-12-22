@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { ResourceState } from "../../lib/api";
 	import { workspace } from "./workspace.svelte";
+	import "./source-card.css";
 
 	const server = $derived(workspace.inspection?.server ?? null);
 
@@ -19,7 +20,7 @@
 	});
 </script>
 
-<section class="ws-card" aria-label="Server configuration">
+<section class="ws-card ws-source" aria-label="Server configuration">
 	<header class="ws-card-head">
 		<div class="ws-card-title-group">
 			<span class="ws-step">02</span>
@@ -75,116 +76,7 @@
 </section>
 
 <style>
-	.ws-card {
-		background: var(--ui-surface);
-		border: 1px solid var(--ui-border);
-		border-radius: var(--ui-radius);
-		padding: 18px;
-		display: flex;
-		flex-direction: column;
-		gap: 12px;
-		min-width: 0;
-	}
-	.ws-card-head {
-		display: flex;
-		align-items: flex-start;
-		justify-content: space-between;
-		gap: 10px;
-	}
-	.ws-card-title-group {
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		min-width: 0;
-	}
-	.ws-step {
-		width: 28px;
-		height: 28px;
-		border-radius: 8px;
-		background: color-mix(in srgb, var(--ui-link) 18%, transparent);
-		color: var(--ui-link);
-		font-size: 12px;
-		font-weight: 700;
-		display: grid;
-		place-items: center;
-		flex: none;
-	}
-	.ws-card-title {
-		margin: 0;
-		font-size: 13px;
-		font-weight: 700;
-		letter-spacing: 0.06em;
-		color: var(--ui-text);
-	}
-	.ws-card-sub {
-		margin: 2px 0 0;
-		font-size: 12px;
-		color: var(--ui-muted);
-	}
-	.ws-card-actions {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 8px;
-	}
-	.ws-path-box {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		padding: 7px 10px;
-		border-radius: 8px;
-		background: var(--ui-bg);
-		border: 1px solid var(--ui-border);
-		min-width: 0;
-	}
-	.ws-path-label {
-		font-size: 11px;
-		font-weight: 600;
-		color: var(--ui-muted);
-		flex: none;
-	}
-	.ws-path-value {
-		font-size: 12px;
-		color: var(--ui-text);
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		min-width: 0;
-	}
-	.ws-meta-grid {
-		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: 8px 12px;
-		padding-top: 2px;
-	}
-	.ws-meta-item {
-		display: flex;
-		flex-direction: column;
-		gap: 2px;
-		min-width: 0;
-	}
-	.ws-meta-item.full {
-		grid-column: 1 / -1;
-	}
-	.ws-meta-k {
-		font-size: 11px;
-		color: var(--ui-muted);
-	}
-	.ws-meta-v {
-		font-size: 12.5px;
-		color: var(--ui-text);
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-	.ws-meta-v.mono {
-		font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-		font-size: 11.5px;
-		color: var(--ui-muted);
-	}
-	.ws-empty-hint {
-		margin: 0;
-		font-size: 12px;
-		color: var(--ui-muted);
-		line-height: 1.45;
+	.ws-source {
+		--ws-accent: var(--ui-link);
 	}
 </style>

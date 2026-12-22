@@ -183,6 +183,10 @@
 			feet: playerSettings.feet,
 			addons: playerSettings.addons,
 			mount: mountLook(),
+			mountHead: 0,
+			mountBody: 0,
+			mountLegs: 0,
+			mountFeet: 0,
 			lookItem: 0,
 			name: "Player",
 		};

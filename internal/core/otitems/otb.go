@@ -95,6 +95,8 @@ var otbFlagMap = []struct {
 	{itemsotb.FlagMovable, FlagMoveable},
 	{itemsotb.FlagStackable, FlagStackable},
 	{itemsotb.FlagReadable, FlagReadable},
+	// Signs, graves and monuments only have the distance read flag.
+	{itemsotb.FlagAllowDistanceRead, FlagReadable},
 	{itemsotb.FlagRotatable, FlagRotatable},
 	{itemsotb.FlagHangable, FlagHangable},
 	{itemsotb.FlagHookSouth, FlagHookSouth},

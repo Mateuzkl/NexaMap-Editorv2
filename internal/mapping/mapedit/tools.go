@@ -28,7 +28,13 @@ type FindQuery struct {
 	UniqueID    uint16 `json:"uniqueId"`
 	InSelection bool   `json:"inSelection"`
 	Containers  bool   `json:"containers"`
-	Limit       int    `json:"limit"`
+	// Creatures also lists the monsters and NPCs whose name contains Name;
+	// only a plain name search (no IDs, Kind, ActionID or UniqueID) finds them.
+	Creatures bool `json:"creatures"`
+	// CreatureNames are monsters and NPCs to find by their whole name (any
+	// case), next to the items of IDs; with no IDs no item is listed.
+	CreatureNames []string `json:"creatureNames"`
+	Limit         int      `json:"limit"`
 }
 
 type FindResult struct {
@@ -37,6 +43,8 @@ type FindResult struct {
 	Name string         `json:"name"`
 	// Detail is the matched attribute ("aid 1000").
 	Detail string `json:"detail"`
+	// Creature tells a found monster or NPC (ID is then 0).
+	Creature bool `json:"creature,omitempty"`
 }
 
 func (e *Editor) Find(query FindQuery) ([]FindResult, bool) {
@@ -45,10 +53,43 @@ func (e *Editor) Find(query FindQuery) ([]FindResult, bool) {
 		limit = defaultFindLimit
 	}
 	lowerName := strings.ToLower(strings.TrimSpace(query.Name))
+	itemsOnly := query.Kind != "" || query.ActionID != 0 || query.UniqueID != 0
+	byCreatureName := len(query.CreatureNames) > 0
+	findCreatures := !itemsOnly && (byCreatureName ||
+		(query.Creatures && lowerName != "" && len(query.IDs) == 0))
+	// Picked creatures alone list no item: an empty query matches every item.
+	findItems := !byCreatureName || len(query.IDs) > 0 || itemsOnly
+	matchCreature := func(name string) bool {
+		if byCreatureName {
+			return slices.ContainsFunc(query.CreatureNames, func(wanted string) bool {
+				return strings.EqualFold(strings.TrimSpace(wanted), name)
+			})
+		}
+		return strings.Contains(strings.ToLower(name), lowerName)
+	}
 	var results []FindResult
 	more := false
 	visit := func(pos otmap.Position, tile *otmap.Tile) {
 		if more {
+			return
+		}
+		if findCreatures {
+			for _, creature := range tile.Creatures() {
+				if !matchCreature(creature.Name) {
+					continue
+				}
+				detail := "monster"
+				if creature.NPC {
+					detail = "NPC"
+				}
+				results = append(results, FindResult{Pos: pos, Name: creature.Name, Detail: detail, Creature: true})
+				if len(results) >= limit {
+					more = true
+					return
+				}
+			}
+		}
+		if !findItems {
 			return
 		}
 		if query.Kind == "duplicate" {
@@ -71,7 +112,7 @@ func (e *Editor) Find(query FindQuery) ([]FindResult, bool) {
 				if creature.NPC {
 					detail = "npc"
 				}
-				results = append(results, FindResult{Pos: pos, Name: creature.Name, Detail: detail})
+				results = append(results, FindResult{Pos: pos, Name: creature.Name, Detail: detail, Creature: true})
 				if len(results) >= limit {
 					more = true
 					return
@@ -90,15 +131,8 @@ func (e *Editor) Find(query FindQuery) ([]FindResult, bool) {
 				if spawn == nil {
 					continue
 				}
-				found := false
-				radius := int(spawn.Radius)
-				e.Map.EachIn(int(pos.X)-radius, int(pos.Y)-radius, int(pos.X)+radius, int(pos.Y)+radius, int(pos.Z), int(pos.Z), func(_ otmap.Position, areaTile *otmap.Tile) {
-					if len(areaTile.Creatures()) > 0 {
-						found = true
-					}
-				})
-				if !found {
-					results = append(results, FindResult{Pos: pos, ID: 0, Name: label, Detail: fmt.Sprintf("empty · r=%d", radius)})
+				if !e.spawnHasCreatures(pos, spawn) {
+					results = append(results, FindResult{Pos: pos, ID: 0, Name: label, Detail: fmt.Sprintf("empty · r=%d", spawn.Radius)})
 					if len(results) >= limit {
 						more = true
 						return
@@ -440,6 +474,19 @@ func (e *Editor) RemoveDuplicates(inSelection bool) int {
 	return removed
 }
 
+// spawnHasCreatures reports whether a creature stands in the area of the
+// spawn at pos.
+func (e *Editor) spawnHasCreatures(pos otmap.Position, spawn *otmap.Spawn) bool {
+	found := false
+	radius := int(spawn.Radius)
+	e.Map.EachIn(int(pos.X)-radius, int(pos.Y)-radius, int(pos.X)+radius, int(pos.Y)+radius, int(pos.Z), int(pos.Z), func(_ otmap.Position, tile *otmap.Tile) {
+		if len(tile.Creatures()) > 0 {
+			found = true
+		}
+	})
+	return found
+}
+
 func (e *Editor) RemoveEmptySpawns() int {
 	type spawnRef struct {
 		pos otmap.Position
@@ -455,14 +502,7 @@ func (e *Editor) RemoveEmptySpawns() int {
 			if spawn == nil {
 				continue
 			}
-			found := false
-			radius := int(spawn.Radius)
-			e.Map.EachIn(int(pos.X)-radius, int(pos.Y)-radius, int(pos.X)+radius, int(pos.Y)+radius, int(pos.Z), int(pos.Z), func(_ otmap.Position, areaTile *otmap.Tile) {
-				if len(areaTile.Creatures()) > 0 {
-					found = true
-				}
-			})
-			if !found {
+			if !e.spawnHasCreatures(pos, spawn) {
 				empty = append(empty, spawnRef{pos, npc})
 			}
 		}
@@ -903,11 +943,13 @@ func (e *Editor) UpdateTile(pos otmap.Position, patch TilePatch) {
 
 // CreaturePatch changes a creature (Remove deletes it).
 type CreaturePatch struct {
-	SpawnTime *int32  `json:"spawnTime,omitempty"`
-	Direction *uint8  `json:"direction,omitempty"`
-	Weight    *uint8  `json:"weight,omitempty"`
-	Name      *string `json:"name,omitempty"`
-	Remove    bool    `json:"remove,omitempty"`
+	SpawnTime *int32 `json:"spawnTime,omitempty"`
+	Direction *uint8 `json:"direction,omitempty"`
+	// NoDirection takes the direction away: the server chooses it.
+	NoDirection bool    `json:"noDirection,omitempty"`
+	Weight      *uint8  `json:"weight,omitempty"`
+	Name        *string `json:"name,omitempty"`
+	Remove      bool    `json:"remove,omitempty"`
 }
 
 func (e *Editor) UpdateCreature(pos otmap.Position, index int, patch CreaturePatch) error {
@@ -927,8 +969,10 @@ func (e *Editor) UpdateCreature(pos otmap.Position, index int, patch CreaturePat
 	if patch.SpawnTime != nil {
 		creature.SpawnTime = *patch.SpawnTime
 	}
-	if patch.Direction != nil {
-		creature.Direction = *patch.Direction % creatureDirectionCount
+	if patch.NoDirection {
+		creature.ClearDirection()
+	} else if patch.Direction != nil {
+		creature.SetDirection(*patch.Direction % creatureDirectionCount)
 	}
 	if patch.Weight != nil {
 		creature.Weight = *patch.Weight

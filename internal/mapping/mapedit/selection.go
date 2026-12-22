@@ -518,7 +518,7 @@ func (e *Editor) copyWithAnchor(anchorZ int) *Clip {
 func (e *Editor) Cut() *Clip {
 	clip := e.Copy()
 	if clip != nil {
-		e.deleteSelection("Cut", true)
+		e.DeleteSelection("Cut")
 	}
 	return clip
 }
@@ -527,7 +527,7 @@ func (e *Editor) Cut() *Clip {
 func (e *Editor) CutAt(anchorZ int) *Clip {
 	clip := e.CopyAt(anchorZ)
 	if clip != nil {
-		e.deleteSelection("Cut", true)
+		e.DeleteSelection("Cut")
 	}
 	return clip
 }
@@ -694,10 +694,6 @@ func (e *Editor) autoAround(tx *Tx, changed *posSet) {
 }
 
 func (e *Editor) DeleteSelection(label string) int {
-	return e.deleteSelection(label, false)
-}
-
-func (e *Editor) deleteSelection(label string, clearMeta bool) int {
 	if len(e.selectedPositions) == 0 {
 		return 0
 	}
@@ -709,7 +705,8 @@ func (e *Editor) deleteSelection(label string, clearMeta bool) int {
 	for _, pos := range e.Selected() {
 		tile := tx.Edit(pos)
 		clipTile := extract(tile, true)
-		if clearMeta && clipTile.Ground != nil {
+		if clipTile.Ground != nil {
+			// The house and flags go with the ground, as when moving it.
 			tile.HouseID, tile.Flags = 0, 0
 		}
 		if e.reshapes(clipTile) {

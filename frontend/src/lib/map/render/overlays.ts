@@ -1,7 +1,10 @@
 import { ItemFlags, TileFlags, type TileData } from "../data/chunks";
-import { ALPHA, COLORS, LABEL_COLORS, LIMITS, ZOOM } from "../constants";
+import { ALPHA, COLORS, LABEL_COLORS, LIMITS, PLAY, ZOOM } from "../constants";
 import { labelText, wrapText } from "../editor/itemText";
 import { wholePixelRatio } from "./labels";
+import { nameAnchor } from "./creatureTop";
+import { itemPattern } from "../data/things";
+import { TOP_ORDER } from "../data/items";
 import type { QuadBatch } from "./quadBatch";
 import type { FrameResult, Scene } from "./scene";
 import { type Camera } from "../view/view";
@@ -179,17 +182,39 @@ function drawClientBox({ camera, batch, z, tilePx, lineWidth }: Overlay): void {
 	);
 }
 
-/** Names over creatures as the client shows them: green (full health),
- * centered over the sprite, which is drawn 8 px up and left of its tile. */
+/** How far the items of a tile raise the creatures on it, in world pixels. */
+export function elevationOf(scene: Scene, tile: TileData): number {
+	let elevation = 0;
+	for (const id of tile.ids) {
+		if (scene.items.top[id] === TOP_ORDER.top) continue;
+		elevation += scene.looks.items.get(scene.items.client[id])?.elevation ?? 0;
+	}
+	return Math.min(elevation, PLAY.maxElevation);
+}
+
+/** Names over creatures as the client shows them, green (full health), right
+ * over the visible part of their sprites whatever its size and displacement. */
 function labelCreatures(overlay: Overlay): void {
 	const { scene, result, camera, z, tilePx } = overlay;
-	const spriteOffset = tilePx / 4;
+	const { looks, items, sprites, spriteSize, scale } = scene;
 	forEachTile(overlay, 0, 1, (x, y, tile) => {
 		if (!tile.creatures) return;
+		const elevation = elevationOf(scene, tile);
 		for (const creature of tile.creatures) {
+			const look = creature.lookItem
+				? looks.items.get(items.client[creature.lookItem])
+				: creature.lookType
+					? looks.outfits.get(creature.lookType)
+					: null;
+			const mount = creature.mount && look && look.patternZ > 1 ? looks.outfits.get(creature.mount) : null;
+			const pattern =
+				creature.lookItem && look
+					? itemPattern(look, items.flags[creature.lookItem], items.bits, 0, 0, x, y, z)
+					: undefined;
+			const anchor = nameAnchor(creature, { look, mount }, sprites, spriteSize, pattern);
 			result.labels.push({
-				x: camera.tileX(x, z) + tilePx / 2 - spriteOffset,
-				y: camera.tileY(y, z) - spriteOffset - 2,
+				x: camera.tileX(x, z) + tilePx / 2 - (anchor.left + elevation) * scale,
+				y: camera.tileY(y, z) - (anchor.up + elevation) * scale - 2,
 				text: creature.name,
 				color: LABEL_COLORS.creatureName,
 			});

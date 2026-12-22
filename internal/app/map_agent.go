@@ -118,7 +118,6 @@ func (ms *MapService) Item32(id uint32) (summary ItemSummary, err error) {
 	return summary, err
 }
 
-func itemIDText(id uint16) string   { return strconv.Itoa(int(id)) }
 func itemIDText32(id uint32) string { return strconv.FormatUint(uint64(id), 10) }
 
 // Creatures lists the monsters and NPCs that can be placed.

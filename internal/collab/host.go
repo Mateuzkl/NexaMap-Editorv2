@@ -297,8 +297,11 @@ func (h *Host) check(greeting hello) string {
 	if reason := h.config.Compat.Mismatch(greeting.Compat); reason != "" {
 		return reason
 	}
-	h.mu.Lock()
-	defer h.mu.Unlock()
+	return ""
+}
+
+// closedToLocked returns why nobody can join now ("": they can).
+func (h *Host) closedToLocked() string {
 	if h.closed {
 		return "the session has ended"
 	}
@@ -310,6 +313,14 @@ func (h *Host) check(greeting hello) string {
 
 func (h *Host) join(c *conn, greeting hello, address string) {
 	h.mu.Lock()
+	// Checked with the guest added in one step: Close says goodbye to the
+	// guests it finds, one added after it would stay connected.
+	if reason := h.closedToLocked(); reason != "" {
+		h.mu.Unlock()
+		_ = c.sendJSON(kindReject, reject{Reason: reason})
+		_ = c.close()
+		return
+	}
 	h.nextID++
 	peer := &hostPeer{
 		Peer: Peer{

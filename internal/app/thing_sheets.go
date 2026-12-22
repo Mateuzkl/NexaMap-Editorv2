@@ -7,10 +7,13 @@ import (
 	"image"
 	"image/color"
 	"os"
+	"path/filepath"
+	"slices"
 
 	"github.com/nekiro/ots-creator/internal/core/imaging"
 	"github.com/nekiro/ots-creator/internal/core/project"
 	"github.com/nekiro/ots-creator/internal/core/thing"
+	"github.com/nekiro/ots-creator/internal/formats/obd"
 	"github.com/nekiro/ots-creator/internal/fsutil"
 )
 
@@ -35,6 +38,68 @@ func (ts *ThingService) ExportSheet(category thing.Category, id uint32, group in
 		return err
 	}
 	return os.WriteFile(path, data, fsutil.FileMode)
+}
+
+// ExportSheets writes the sprite sheet of each thing into dir, named
+// {category}_{id}.{format}, with every frame group in one sheet. A thing
+// whose idle and walking groups have different layouts gets one sheet per
+// group: {category}_{id}_idle and {category}_{id}_walking. dir is created
+// when missing. transparent keeps alpha in png; other formats get a magenta
+// background.
+func (ts *ThingService) ExportSheets(category thing.Category, ids []uint32, dir, format string, transparent bool) ([]string, error) {
+	format = imaging.FormatOf("x." + format)
+	proj, err := ts.session.Project()
+	if err != nil {
+		return nil, err
+	}
+	transparent = transparent && format == "png"
+	if err := os.MkdirAll(dir, fsutil.DirMode); err != nil {
+		return nil, err
+	}
+	written := make([][]string, len(ids))
+	err = ts.session.parallel("Exporting sprite sheets", len(ids), func(i int) error {
+		id := ids[i]
+		found, err := proj.Thing(category, id)
+		if err != nil {
+			return err
+		}
+		base := filepath.Join(dir, fmt.Sprintf("%s_%d", category, id))
+		write := func(group int, path string) error {
+			img, err := renderSheet(proj, category, id, group, transparent)
+			if err != nil {
+				return err
+			}
+			data, err := imaging.Encode(img, format, imaging.Magenta)
+			if err != nil {
+				return err
+			}
+			if err := os.WriteFile(path, data, fsutil.FileMode); err != nil {
+				return err
+			}
+			written[i] = append(written[i], path)
+			return nil
+		}
+		if _, ok := found.Stacked(); ok {
+			return write(AllGroups, base+"."+format)
+		}
+		for group := range found.FrameGroups {
+			if err := write(group, base+"_"+groupSuffix(group)+"."+format); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	return slices.Concat(written...), err
+}
+
+func groupSuffix(group int) string {
+	switch group {
+	case 0:
+		return "idle"
+	case 1:
+		return "walking"
+	}
+	return fmt.Sprintf("group%d", group)
 }
 
 func renderSheet(proj *project.Project, category thing.Category, id uint32, group int, transparent bool) (*image.NRGBA, error) {
@@ -77,11 +142,34 @@ func renderSheet(proj *project.Project, category thing.Category, id uint32, grou
 // the given frame group replaces that group's sprites; any other sheet
 // sets the layout from the image (see project.ImportSheet).
 func (ts *ThingService) ImportSheet(category thing.Category, id uint32, group int, path string) error {
+	return ts.ImportSheetAs(category, id, group, path, imaging.LayoutHint{})
+}
+
+// ImportSheetAs is ImportSheet with the pattern counts of hint taken as
+// given: a sheet that does not have them in the current layout sets the
+// layout, with these counts.
+func (ts *ThingService) ImportSheetAs(category thing.Category, id uint32, group int, path string, hint imaging.LayoutHint) error {
 	img, err := imaging.Load(path)
 	if err != nil {
 		return err
 	}
-	return ts.importSheet(category, id, group, img)
+	return ts.importSheet(category, id, group, img, hint)
+}
+
+// ImportPatterns copies pattern Y rows into a thing, from an object file
+// (.otobj or .obd) or, without a file, from the thing from of the client;
+// see project.ImportPatterns.
+func (ts *ThingService) ImportPatterns(category thing.Category, id uint32, file string, from uint32, fromY, toY []int) error {
+	return ts.editAll(func(proj *project.Project) error {
+		var source *obd.Data
+		if file != "" {
+			var err error
+			if source, err = readObject(file); err != nil {
+				return err
+			}
+		}
+		return proj.ImportPatterns(category, id, source, from, fromY, toY)
+	})
 }
 
 func (ts *ThingService) PasteSheet(category thing.Category, id uint32, group int, data []byte) error {
@@ -89,10 +177,10 @@ func (ts *ThingService) PasteSheet(category thing.Category, id uint32, group int
 	if err != nil {
 		return fmt.Errorf("clipboard image: %w", err)
 	}
-	return ts.importSheet(category, id, group, img)
+	return ts.importSheet(category, id, group, img, imaging.LayoutHint{})
 }
 
-func (ts *ThingService) importSheet(category thing.Category, id uint32, group int, img *image.NRGBA) error {
+func (ts *ThingService) importSheet(category thing.Category, id uint32, group int, img *image.NRGBA, hint imaging.LayoutHint) error {
 	return ts.editAll(func(proj *project.Project) error {
 		found, err := proj.Thing(category, id)
 		if err != nil {
@@ -103,8 +191,8 @@ func (ts *ThingService) importSheet(category thing.Category, id uint32, group in
 		}
 		frameGroup := found.FrameGroups[group]
 		width, height := frameGroup.SheetSize(proj.SpriteSize())
-		if width != img.Rect.Dx() || height != img.Rect.Dy() {
-			return proj.ImportSheet(category, id, img)
+		if width != img.Rect.Dx() || height != img.Rect.Dy() || (hint.PatternY != 0 && hint.PatternY != int(frameGroup.PatternY)) || (hint.PatternZ != 0 && hint.PatternZ != int(frameGroup.PatternZ)) {
+			return proj.ImportSheetAs(category, id, img, hint)
 		}
 		pixels, err := imaging.SliceSheet(img, frameGroup, proj.SpriteSize())
 		if err != nil {

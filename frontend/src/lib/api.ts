@@ -52,12 +52,20 @@ export type {
 	CompileStats,
 	OTBInfo,
 	OTBReport,
+	XMLInfo,
+	XMLItem,
+	XMLMapping,
+	XMLReport,
 	ConvertResult,
 	PropsPatch,
 	DiffEntry,
 	DiffResult,
 	TransferResult,
 } from "../../bindings/github.com/nekiro/ots-creator/internal/core/project/models";
+export type {
+	Item as XMLItemData,
+	Attribute as XMLAttribute,
+} from "../../bindings/github.com/nekiro/ots-creator/internal/formats/itemsxml/models";
 export { Format } from "../../bindings/github.com/nekiro/ots-creator/internal/core/project/models";
 export type { Version, Features } from "../../bindings/github.com/nekiro/ots-creator/internal/core/client/models";
 export type {
@@ -126,8 +134,9 @@ export function minId(category: Category): number {
 }
 
 export const res = {
-	thumb: (category: Category, id: number, version: string | number) =>
-		`/res/thumb/${CATEGORY_NAMES[category]}/${id}?v=${version}`,
+	/** subtype: stack count or fluid, to show an item as the client draws it with that one. */
+	thumb: (category: Category, id: number, version: string | number, subtype = 0) =>
+		`/res/thumb/${CATEGORY_NAMES[category]}/${id}?v=${version}${subtype ? `&subtype=${subtype}` : ""}`,
 	otherThumb: (category: Category, id: number, version: string | number) =>
 		`/res/b/thumb/${CATEGORY_NAMES[category]}/${id}?v=${version}`,
 	/** Full (uncropped) texture of a thing as the client draws it at map position x, y, z. */

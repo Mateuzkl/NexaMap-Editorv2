@@ -24,8 +24,6 @@ func (r *Reader) Err() error { return r.err }
 
 func (r *Reader) Pos() int { return r.pos }
 
-func (r *Reader) Len() int { return len(r.buf) }
-
 func (r *Reader) Remaining() int {
 	if r.pos >= len(r.buf) {
 		return 0
@@ -158,8 +156,6 @@ func (w *Writer) U32(value uint32) { w.buf = binary.LittleEndian.AppendUint32(w.
 func (w *Writer) I32(value int32) { w.U32(uint32(value)) }
 
 func (w *Writer) Write(data []byte) { w.buf = append(w.buf, data...) }
-
-func (w *Writer) PutU16At(pos int, value uint16) { binary.LittleEndian.PutUint16(w.buf[pos:], value) }
 
 func (w *Writer) PutU32At(pos int, value uint32) { binary.LittleEndian.PutUint32(w.buf[pos:], value) }
 

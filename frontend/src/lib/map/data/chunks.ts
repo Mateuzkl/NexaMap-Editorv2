@@ -39,6 +39,11 @@ export interface CreatureData {
 	feet: number;
 	addons: number;
 	mount: number;
+	/** Colors of a mount with a color template. */
+	mountHead: number;
+	mountBody: number;
+	mountLegs: number;
+	mountFeet: number;
 	lookItem: number;
 	name: string;
 }
@@ -145,11 +150,15 @@ export function decodeChunks(buffer: ArrayBuffer): ChunkData[] {
 						feet: view.getUint8(offset + 6),
 						addons: view.getUint8(offset + 7),
 						mount: view.getUint16(offset + 8, true),
-						lookItem: view.getUint16(offset + 10, true),
+						mountHead: view.getUint8(offset + 10),
+						mountBody: view.getUint8(offset + 11),
+						mountLegs: view.getUint8(offset + 12),
+						mountFeet: view.getUint8(offset + 13),
+						lookItem: view.getUint16(offset + 14, true),
 						name: "",
 					};
-					const nameLength = view.getUint8(offset + 12);
-					offset += 13;
+					const nameLength = view.getUint8(offset + 16);
+					offset += 17;
 					creature.name = decoder.decode(bytes.subarray(offset, offset + nameLength));
 					offset += nameLength;
 					creatures.push(creature);

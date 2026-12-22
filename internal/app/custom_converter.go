@@ -34,14 +34,14 @@ type CustomServerMappingStats struct {
 }
 
 type CustomServerAnalysis struct {
-	SourceRoot               string                   `json:"sourceRoot"`
-	Scope                    CustomServerScope        `json:"scope"`
-	Server                   ServerResources          `json:"server"`
-	Stats                    CustomServerMappingStats `json:"stats"`
-	DuplicateClientIDsAllowed bool                    `json:"duplicateClientIdsAllowed"`
-	Warnings                 []string                 `json:"warnings"`
-	Ready                    bool                     `json:"ready"`
-	Error                    string                   `json:"error,omitempty"`
+	SourceRoot                string                   `json:"sourceRoot"`
+	Scope                     CustomServerScope        `json:"scope"`
+	Server                    ServerResources          `json:"server"`
+	Stats                     CustomServerMappingStats `json:"stats"`
+	DuplicateClientIDsAllowed bool                     `json:"duplicateClientIdsAllowed"`
+	Warnings                  []string                 `json:"warnings"`
+	Ready                     bool                     `json:"ready"`
+	Error                     string                   `json:"error,omitempty"`
 }
 
 type CustomServerRequest struct {
@@ -74,12 +74,12 @@ type CustomXMLReport struct {
 }
 
 type CustomOTBReport struct {
-	Source       string `json:"source"`
-	Destination  string `json:"destination"`
-	TotalItems   int    `json:"totalItems"`
-	Remapped     int    `json:"remapped"`
-	Skipped      int    `json:"skipped"`
-	Error        string `json:"error,omitempty"`
+	Source      string `json:"source"`
+	Destination string `json:"destination"`
+	TotalItems  int    `json:"totalItems"`
+	Remapped    int    `json:"remapped"`
+	Skipped     int    `json:"skipped"`
+	Error       string `json:"error,omitempty"`
 }
 
 type CustomServerReport struct {
@@ -221,11 +221,7 @@ func (cs *ConverterService) ConvertCustomServer(req CustomServerRequest) CustomS
 	// 2. Convert items.xml
 	if req.Scope.ItemsXML && analysis.Server.ItemsXML.State == ResourceFound {
 		xmlSrc := analysis.Server.ItemsXML.Path
-		rel, err := filepath.Rel(src, xmlSrc)
-		if err != nil || strings.HasPrefix(rel, "..") {
-			rel = filepath.Join("data", "items", "items.xml")
-		}
-		xmlDst := filepath.Join(dst, rel)
+		xmlDst := convertedPath(src, dst, xmlSrc, "items.xml")
 		xr := convertItemsXMLFile(xmlSrc, xmlDst, mapping)
 		report.ItemsXML = &xr
 		if xr.Error != "" {
@@ -236,11 +232,7 @@ func (cs *ConverterService) ConvertCustomServer(req CustomServerRequest) CustomS
 	// 3. Convert items.otb (ServerID -> ClientID)
 	if req.Scope.ItemsOTB {
 		otbSrc := analysis.Server.ItemsOTB.Path
-		rel, err := filepath.Rel(src, otbSrc)
-		if err != nil || strings.HasPrefix(rel, "..") {
-			rel = filepath.Join("data", "items", "items.otb")
-		}
-		otbDst := filepath.Join(dst, rel)
+		otbDst := convertedPath(src, dst, otbSrc, "items.otb")
 		or := convertItemsOTBFile(otbSrc, otbDst, otbData)
 		report.ItemsOTB = &or
 		if or.Error != "" {
@@ -457,4 +449,14 @@ func convertItemsOTBFile(srcPath, dstPath string, rawOTB []byte) CustomOTBReport
 		return or
 	}
 	return or
+}
+
+// convertedPath is where the converted copy of file goes: the same place in
+// dst as in src, or data/items/name when file is outside src.
+func convertedPath(src, dst, file, name string) string {
+	rel, err := filepath.Rel(src, file)
+	if err != nil || strings.HasPrefix(rel, "..") {
+		rel = filepath.Join("data", "items", name)
+	}
+	return filepath.Join(dst, rel)
 }
