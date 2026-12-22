@@ -206,3 +206,25 @@ func TestInspectClientWorkspaceAmbiguity(t *testing.T) {
 		t.Fatalf("missing client = %+v", miss)
 	}
 }
+
+func TestScanCreatureDirSkipsEmptyFolders(t *testing.T) {
+	root := t.TempDir()
+	for _, dir := range []string{"monster", "monsters"} {
+		if err := os.Mkdir(filepath.Join(root, dir), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	scan := func() ResourceResult {
+		return scanCreatureDir(context.Background(), root, root, []string{"monster", "monsters"})
+	}
+	if got := scan(); got.State != ResourceMissing {
+		t.Fatalf("empty folders = %+v, want missing", got)
+	}
+	file := filepath.Join(root, "monsters", "rat.xml")
+	if err := os.WriteFile(file, []byte("<monster/>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := scan(); got.State != ResourceFound || got.Path != filepath.Dir(file) {
+		t.Fatalf("got %+v, want the folder with a creature", got)
+	}
+}

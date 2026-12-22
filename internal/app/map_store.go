@@ -3,6 +3,7 @@ package app
 import (
 	"maps"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 
@@ -104,6 +105,20 @@ func (st *MapStore) Profile(client string) (MapDataConfig, bool) {
 	defer st.mu.Unlock()
 	config, ok := st.data.Profiles[profileKey(client)]
 	return config, ok
+}
+
+// serverDirs lists the server folders of all clients, each once.
+func (st *MapStore) serverDirs() []string {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	var dirs []string
+	for _, client := range slices.Sorted(maps.Keys(st.data.Profiles)) {
+		dir := st.data.Profiles[client].ServerDir
+		if dir != "" && !slices.ContainsFunc(dirs, func(other string) bool { return fsutil.SamePath(other, dir) }) {
+			dirs = append(dirs, dir)
+		}
+	}
+	return dirs
 }
 
 func (st *MapStore) SetProfile(client string, config MapDataConfig) error {

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { Format, ResourceState, WorkspaceService, type WorkspaceInspection } from "../../lib/api";
+import { Format, ProjectService, ResourceState, WorkspaceService, type WorkspaceInspection } from "../../lib/api";
+import { MapService } from "../../lib/map/data/api";
 import { deriveWorkspaceName, workspace } from "./workspace.svelte";
 
 function makeInspection(overrides: Partial<WorkspaceInspection> = {}): WorkspaceInspection {
@@ -94,6 +95,30 @@ describe("WorkspaceStore", () => {
 
 		expect(workspace.canOpenEditor).toBe(true);
 		expect(workspace.openBlockedReason).toBe("");
+	});
+
+	it("keeps the creature folder when the new server folder has no creatures", async () => {
+		const server = makeInspection().server;
+		const missing = { path: "", state: ResourceState.ResourceMissing };
+		vi.spyOn(WorkspaceService, "InspectWorkspace").mockResolvedValue(
+			makeInspection({ server: { ...server, monsters: missing, npcs: missing } }) as never,
+		);
+		const state = {
+			open: true,
+			rev: 1,
+			info: { counts: { items: 100, sprites: 1 }, version: { name: "8.60" }, supported: [] },
+		};
+		vi.spyOn(ProjectService, "Open").mockResolvedValue(state as never);
+		vi.spyOn(MapService, "Status").mockResolvedValue({
+			data: { config: { xmlPath: "", materialsPath: "/brushes.json", serverDir: "/creatures" } },
+		} as never);
+		const setData = vi.spyOn(MapService, "SetData").mockResolvedValue({} as never);
+		workspace.clientRoot = "/client";
+		await workspace.inspect();
+		await workspace.openEditor();
+		expect(setData).toHaveBeenCalledWith(
+			expect.objectContaining({ serverDir: "/creatures", materialsPath: "/brushes.json" }),
+		);
 	});
 
 	it("blocks opening when client is invalid or ambiguous", async () => {

@@ -8,6 +8,7 @@ import (
 	"os/signal"
 	"strconv"
 	"syscall"
+	"time"
 
 	"github.com/nekiro/ots-creator/internal/app"
 	"github.com/nekiro/ots-creator/internal/mcpserver"
@@ -17,6 +18,9 @@ import (
 // mcpCommand is the argument that runs the stdio MCP server instead of the
 // window ("otscreator mcp"); agents start the app with it.
 const mcpCommand = app.MCPCommand
+
+// exitGrace is the time to end normally after the agent is gone.
+const exitGrace = 2 * time.Second
 
 // runMCP serves MCP over stdin and stdout. The calls go to the running
 // editor when its MCP server is on, otherwise this process edits the maps
@@ -29,6 +33,14 @@ func runMCP() int {
 	agents := mcpserver.New(maps, app.NewProjectService(session), app.NewThingService(session), nil, version)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	// The agent closes stdin when it ends, but a program it started may still
+	// hold the pipe: without this the process would stay in the background.
+	go func() {
+		waitForParent(ctx)
+		stop()
+		time.Sleep(exitGrace)
+		os.Exit(0)
+	}()
 	if err := agents.RunStdio(ctx, liveMCPURL); err != nil && ctx.Err() == nil {
 		log.Printf("MCP server stopped: %v", err)
 		return 1
