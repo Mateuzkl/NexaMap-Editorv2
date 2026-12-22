@@ -122,7 +122,8 @@
 		canvas.getContext("2d")?.drawImage(picture, 0, 0);
 	}
 
-	function at(event: PointerEvent) {
+	/** Moves the view to the pointer; only the press is a jump to remember (not every drag step). */
+	function at(event: PointerEvent, record = false) {
 		if (!image || !layer) return;
 		const rect = layer.getBoundingClientRect();
 		let x = image.x + Math.floor(((event.clientX - rect.left) / rect.width) * image.span);
@@ -133,14 +134,14 @@
 			x = clamp(x, x0, x1);
 			y = clamp(y, y0, y1);
 		}
-		goTo({ x: clamp(x, 0, 65535), y: clamp(y, 0, 65535), z: center.z });
+		goTo({ x: clamp(x, 0, 65535), y: clamp(y, 0, 65535), z: center.z }, map.activeId, record);
 	}
 
 	function onpointerdown(event: PointerEvent) {
 		if (event.button !== 0) return;
 		(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
 		held = { ...live };
-		at(event);
+		at(event, true);
 	}
 
 	function release() {

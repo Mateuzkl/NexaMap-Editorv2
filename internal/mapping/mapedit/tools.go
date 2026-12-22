@@ -19,7 +19,9 @@ type FindQuery struct {
 	SpriteID uint32   `json:"spriteId,omitempty"`
 	Name     string   `json:"name"`
 	// Kind is "unique", "action", "container", "writeable", "teleport",
-	// "door", "duplicate" (same item twice on a tile), "emptySpawn" or "".
+	// "door", "corpse", "duplicate" (same item twice on a tile),
+	// "wallsUponWalls" (two wall brush items on a tile), "creature" (every
+	// monster and NPC), "emptySpawn" or "".
 	Kind string `json:"kind"`
 	// ActionID / UniqueID match exact ids (0 = any).
 	ActionID    uint16 `json:"actionId"`
@@ -54,6 +56,27 @@ func (e *Editor) Find(query FindQuery) ([]FindResult, bool) {
 				results = append(results, FindResult{Pos: pos, ID: duplicate.ID, Name: e.name(duplicate.ID), Detail: "duplicate"})
 			}
 			more = len(results) >= limit
+			return
+		}
+		if query.Kind == "wallsUponWalls" {
+			if wall, found := e.wallsUponWalls(tile); found {
+				results = append(results, FindResult{Pos: pos, ID: wall.ID, Name: e.name(wall.ID), Detail: "wall upon wall"})
+			}
+			more = len(results) >= limit
+			return
+		}
+		if query.Kind == "creature" {
+			for _, creature := range tile.Creatures() {
+				detail := "monster"
+				if creature.NPC {
+					detail = "npc"
+				}
+				results = append(results, FindResult{Pos: pos, Name: creature.Name, Detail: detail})
+				if len(results) >= limit {
+					more = true
+					return
+				}
+			}
 			return
 		}
 		if query.Kind == "emptySpawn" {
@@ -112,8 +135,25 @@ func (e *Editor) Find(query FindQuery) ([]FindResult, bool) {
 	return results, more
 }
 
+// duplicateScanMax is the stack height up to which firstDuplicate compares
+// items pairwise instead of allocating a set (almost every tile).
+const duplicateScanMax = 16
+
 func firstDuplicate(items []otmap.Item) (otmap.Item, bool) {
-	seen := map[uint32]bool{}
+	if len(items) < 2 {
+		return otmap.Item{}, false
+	}
+	if len(items) <= duplicateScanMax {
+		for i := 1; i < len(items); i++ {
+			for j := 0; j < i; j++ {
+				if items[j].ID == items[i].ID {
+					return items[i], true
+				}
+			}
+		}
+		return otmap.Item{}, false
+	}
+	seen := make(map[uint32]bool, len(items))
 	for _, item := range items {
 		if seen[item.ID] {
 			return item, true
@@ -202,6 +242,11 @@ func findKindDetail(kind string, itemType *otitems.Type, item *otmap.Item) (bool
 		}
 		dest := item.Ext.Dest
 		return true, fmt.Sprintf("to %d, %d, %d", dest.X, dest.Y, dest.Z)
+	case "corpse":
+		if itemType == nil || !itemType.Flags.Has(otitems.FlagCorpse) {
+			return false, ""
+		}
+		return true, "corpse"
 	case "door":
 		if itemType == nil || !itemType.IsDoor() {
 			return false, ""
@@ -328,16 +373,22 @@ func (e *Editor) ReplaceItems(pairs map[uint32]uint32, inSelection bool) int {
 func (e *Editor) removeItemsWhere(label string, inSelection bool, shouldRemove func(item otmap.Item) bool) int {
 	removed := 0
 	e.rewriteItems(label, inSelection, func(items []otmap.Item) ([]otmap.Item, bool) {
-		changed := false
-		rewritten := slices.Clone(items)
+		// Copied on the first removal only: map-wide tools visit every tile
+		// and most have nothing to remove.
+		var rewritten []otmap.Item
 		for i, item := range items {
 			if shouldRemove(item) {
+				if rewritten == nil {
+					rewritten = slices.Clone(items)
+				}
 				rewritten[i].ID = 0
 				removed++
-				changed = true
 			}
 		}
-		return rewritten, changed
+		if rewritten == nil {
+			return items, false
+		}
+		return rewritten, true
 	})
 	return removed
 }

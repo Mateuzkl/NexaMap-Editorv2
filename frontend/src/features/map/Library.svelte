@@ -257,6 +257,15 @@
 			revealed = request.id;
 		});
 	});
+	// A palette tab asked for by Window › Palette or its shortcut (T, D, R, C).
+	$effect(() => {
+		const tab = map.paletteTab;
+		if (!tab) return;
+		untrack(() => {
+			map.paletteTab = null;
+			view = tab;
+		});
+	});
 	// A brush picked from the map: open its tab, drop the filters that hide
 	// it and scroll to its row.
 	let libraryRoot = $state<HTMLDivElement>();

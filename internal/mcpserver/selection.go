@@ -15,7 +15,8 @@ import (
 // mapToolNames are the tools of run_map_tool (see app.MapService.Tool).
 var mapToolNames = []string{
 	"borderizeSelection", "borderizeMap", "randomizeSelection", "randomizeMap", "removeCorpses", "removeInvalid",
-	"removeUnreachable", "removeEmptySpawns", "clearInvalidHouses", "clearModified",
+	"removeDuplicates", "removeUnreachable", "removeEmptySpawns", "clearInvalidHouses", "clearModified",
+	"clearActionIds", "clearUniqueIds", "removeMonsters",
 }
 
 type selectAreaArgs struct {

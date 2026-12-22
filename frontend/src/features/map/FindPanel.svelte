@@ -21,7 +21,10 @@
 		{ value: "writeable", label: "With text" },
 		{ value: "teleport", label: "Teleports" },
 		{ value: "door", label: "Doors" },
+		{ value: "corpse", label: "Corpses" },
 		{ value: "duplicate", label: "Same item twice on a tile" },
+		{ value: "wallsUponWalls", label: "Walls upon walls" },
+		{ value: "creature", label: "Creatures (monsters and NPCs)" },
 		{ value: "emptySpawn", label: "Empty spawn areas" },
 	];
 

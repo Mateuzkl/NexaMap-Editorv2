@@ -1,7 +1,7 @@
 // Edits made by AI agents through the MCP server (internal/mcpserver): the
 // editor shows them as if they were its own.
 import { Events } from "@wailsio/runtime";
-import { applyChange, loadMapData, map } from "./state.svelte";
+import { applyChange, forgetMap, loadMapData, map } from "./state.svelte";
 import { goTo, mapCommands } from "./view/commands";
 
 /** Follows the agents' edits; returns the function that stops. */
@@ -19,13 +19,7 @@ export function followAgents(): () => void {
 				void mapCommands.created(agent.id);
 				break;
 			case "closed":
-				map.maps = map.maps.filter((open) => open.id !== agent.id);
-				if (map.activeId === agent.id) {
-					map.activeId = map.maps[0]?.id ?? null;
-					map.inspect = null;
-					map.tile = null;
-					map.focus = null;
-				}
+				forgetMap(agent.id);
 				break;
 			case "data":
 				void loadMapData(true);
