@@ -167,3 +167,28 @@ func TestSurfaceMixesOnlyAlikeVariants(t *testing.T) {
 		t.Fatalf("different looks: %v", got.ids)
 	}
 }
+
+func TestPatchBordersStayOffSolidBlocks(t *testing.T) {
+	for _, path := range []bool{false, true} {
+		borders := 0
+		for seed := range uint32(20) {
+			e := testEditor(t)
+			o := selectRoom(e, 30, 24)
+			o.Layout, o.Seed, o.Scale, o.Entrance = "forest", seed+1, 10, "south"
+			o.Surface, o.Wall, o.WallItem, o.Patch, o.PatchPath = "sand", "", treeID, "grass", path
+			p, err := e.PlanRoom(o)
+			if err != nil {
+				t.Fatal(err)
+			}
+			borders += p.Borders
+			for _, tile := range p.Tiles {
+				if slices.Contains(tile.Items, treeID) && len(tile.Items) > 1 {
+					t.Fatalf("seed %d: border on a solid block at %v: %v", o.Seed, tile.Pos, tile.Items)
+				}
+			}
+		}
+		if borders == 0 {
+			t.Fatal("the second ground got no borders")
+		}
+	}
+}

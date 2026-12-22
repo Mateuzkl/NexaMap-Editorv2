@@ -322,7 +322,7 @@ func (e *Editor) areaBorders(o RoomOptions, p *RoomPlan, brushes []*GroundBrush,
 	w, h := a.w, a.h
 	place := func(i int) {
 		t := &tiles[i]
-		if o.Layout == "dungeon" && (a.open[i] || len(t.Items) > 0) {
+		if len(t.Items) > 0 || (o.Layout == "dungeon" && a.open[i]) { // walls and blocks
 			return
 		}
 		cliffs := (o.BorderStyle == "cliffs" || (o.BorderStyle == "" && o.Layout == "mountain")) && a.open[i]
