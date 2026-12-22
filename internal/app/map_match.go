@@ -103,14 +103,25 @@ func (ms *MapService) setClipboardLocked(id int, clip *mapedit.Clip, data *mapDa
 	ms.clipboardItems, ms.clipboardReady = nil, nil
 }
 
-// keepClipboardItemsLocked describes the items of the clipboard and lets go
-// of their client, which would stay in memory otherwise.
-func (ms *MapService) keepClipboardItemsLocked() *foreignItems {
-	if ms.clipboardItems == nil {
-		ms.clipboardItems = describeForeign(ms.clipboardData, ms.clipboard.CountItems())
+// releaseClipboardClient lets go of the client of the clipboard once it is
+// closed, which would stay in memory otherwise, and keeps what its items are.
+func (ms *MapService) releaseClipboardClient() {
+	ms.mu.Lock()
+	proj, _ := ms.session.Project()
+	clip, data, items := ms.clipboard, ms.clipboardData, ms.clipboardItems
+	ms.mu.Unlock()
+	if data == nil || data.project == proj {
+		return
 	}
-	ms.clipboardData = nil
-	return ms.clipboardItems
+	// Without the lock: rendering many items takes long.
+	if items == nil {
+		items = describeForeign(data, clip.CountItems())
+	}
+	ms.mu.Lock()
+	defer ms.mu.Unlock()
+	if ms.clipboard == clip {
+		ms.clipboardItems, ms.clipboardData = items, nil
+	}
 }
 
 // clipboardForLocked returns the clipboard with the ids of data.
@@ -200,21 +211,26 @@ func (match *itemMatch) servers() string {
 // MatchClipboard matches the items of the clipboard with those of map id.
 func (ms *MapService) MatchClipboard(id int) (MatchPlan, error) {
 	match := &itemMatch{mapID: id}
-	var target *mapData
+	var source, target *mapData
 	err := ms.withMap(id, func(_ *openMap, data *mapData) error {
 		if ms.clipboard == nil {
 			return errClipboardEmpty
 		}
-		match.clip, target = ms.clipboard, data
-		if match.source = ms.clipboardItems; match.source != nil {
-			return nil
-		}
-		match.source = describeForeign(ms.clipboardData, ms.clipboard.CountItems())
-		ms.clipboardItems = match.source
+		match.clip, match.source = ms.clipboard, ms.clipboardItems
+		source, target = ms.clipboardData, data
 		return nil
 	})
 	if err != nil {
 		return MatchPlan{}, err
+	}
+	// Without the lock: rendering many items takes long.
+	if match.source == nil {
+		match.source = describeForeign(source, match.clip.CountItems())
+		ms.mu.Lock()
+		if ms.clipboard == match.clip {
+			ms.clipboardItems = match.source
+		}
+		ms.mu.Unlock()
 	}
 	return ms.startMatch(match, target)
 }
@@ -410,7 +426,7 @@ func (ms *MapService) ApplyClipboardMatch(id, token int, choices []MatchChoice) 
 
 // ApplyImportMatch imports the map of the plan with the ids of map id.
 func (ms *MapService) ApplyImportMatch(id, token int, choices []MatchChoice, options mapedit.ImportOptions) (MapChange, error) {
-	warning := ""
+	var warnings []string
 	change, err := ms.edit(id, func(editor *mapedit.Editor, data *mapData) (int, error) {
 		match, ids, err := ms.takeMatchLocked(id, token, data, choices)
 		if err != nil {
@@ -419,12 +435,20 @@ func (ms *MapService) ApplyImportMatch(id, token int, choices []MatchChoice, opt
 		if match.imported == nil {
 			return 0, errMatchGone
 		}
-		warning = ms.finishMatchLocked(match, ids)
-		return editor.ImportItems(match.imported, options, ids)
+		count, err := editor.ImportItems(match.imported, options, ids)
+		// The other tiles are in the map: importing again would double them.
+		if errors.Is(err, mapedit.ErrTilesSkipped) {
+			warnings, err = append(warnings, err.Error()), nil
+		}
+		if err != nil {
+			return count, err
+		}
+		if warning := ms.finishMatchLocked(match, ids); warning != "" {
+			warnings = append(warnings, warning)
+		}
+		return count, nil
 	})
 	change.All = true
-	if warning != "" {
-		change.Warnings = append(change.Warnings, warning)
-	}
+	change.Warnings = append(change.Warnings, warnings...)
 	return change, err
 }

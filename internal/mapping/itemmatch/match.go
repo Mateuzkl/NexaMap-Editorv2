@@ -155,17 +155,30 @@ func (target *Target) matchIdentical(item *Item, identical []int) Match {
 }
 
 func (target *Target) matchSimilar(item *Item) Match {
-	type near struct{ index, distance int }
+	type near struct {
+		index, distance int
+		// fits: it is nearly identical and behaves the same.
+		fits bool
+	}
 	var found []near
 	for _, index := range target.byShape[shape{item.look.width, item.look.height, item.role}] {
-		if away := distance(&item.look, &target.items[index].look); away <= maxDistance {
-			found = append(found, near{index, away})
+		other := &target.items[index]
+		if away := distance(&item.look, &other.look); away <= maxDistance {
+			found = append(found, near{index, away, away <= nearDistance && difference(item, other) == ""})
 		}
 	}
 	if len(found) == 0 {
 		return Match{State: StateMissing, Reason: "no item looks like it"}
 	}
-	slices.SortStableFunc(found, func(a, b near) int { return cmp.Compare(a.distance, b.distance) })
+	slices.SortStableFunc(found, func(a, b near) int {
+		if a.fits != b.fits {
+			if a.fits {
+				return -1
+			}
+			return 1
+		}
+		return cmp.Compare(a.distance, b.distance)
+	})
 	order := make([]int, len(found))
 	for i := range found {
 		order[i] = found[i].index
@@ -173,7 +186,8 @@ func (target *Target) matchSimilar(item *Item) Match {
 	options := target.ids(order)
 	match := Match{State: StateSimilar, To: options[0], Options: options, Reason: "the picture is alike, not identical"}
 	if found[0].distance <= nearDistance {
-		match.State, match.Reason = StateCheck, "only a few pixels or the animation differ"
+		match.State = StateCheck
+		match.Reason = cmp.Or(difference(item, &target.items[order[0]]), "only a few pixels or the animation differ")
 	}
 	return match
 }

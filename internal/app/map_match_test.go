@@ -192,6 +192,7 @@ func TestImportFromAnotherServer(t *testing.T) {
 	source := newClientMap(t, msA)
 	pos := otmap.Position{X: 20, Y: 20, Z: 7}
 	drawForeign(t, msA, source, pos)
+	drawRaw(t, msA, source, 100, otmap.Position{X: 2, Y: 20, Z: 7})
 	path := filepath.Join(t.TempDir(), "foreign.otbm")
 	mustChange(t)(msA.SaveMap(source, path))
 
@@ -206,11 +207,12 @@ func TestImportFromAnotherServer(t *testing.T) {
 	if _, err := ms.ApplyClipboardMatch(target, plan.Token, []MatchChoice{{ID: 103}}); err != errMatchGone {
 		t.Fatalf("an import applied to the clipboard = %v", err)
 	}
-	change := mustChange(t)(ms.ApplyImportMatch(target, plan.Token, []MatchChoice{{ID: 103}}, mapedit.ImportOptions{DX: 5}))
-	if change.Count != 1 || !change.Info.CanUndo {
+	change := mustChange(t)(ms.ApplyImportMatch(target, plan.Token, []MatchChoice{{ID: 103}}, mapedit.ImportOptions{DX: -5}))
+	// The tile at x 2 does not fit: the rest is imported and the plan is done.
+	if change.Count != 1 || !change.Info.CanUndo || !slices.Contains(change.Warnings, mapedit.ErrTilesSkipped.Error()) {
 		t.Fatalf("change = %+v", change)
 	}
-	tile, err := ms.Tile(target, otmap.Position{X: 25, Y: 20, Z: 7})
+	tile, err := ms.Tile(target, otmap.Position{X: 15, Y: 20, Z: 7})
 	if err != nil {
 		t.Fatal(err)
 	}

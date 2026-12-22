@@ -290,10 +290,12 @@
 			return;
 		}
 		const ids = [...changed];
+		// The edits can be reset while the outfits load.
+		const applied = $state.snapshot(edits);
 		const saved = await run("Saving offsets", async () => {
 			const fresh = await Promise.all(ids.map((id) => ThingService.Get(Category.CategoryOutfit, id)));
 			const updated = fresh.filter((thing) => !!thing).map(normalizeThing);
-			for (const thing of updated) applyMountProps(thing.props, edits[thing.id]);
+			for (const thing of updated) applyMountProps(thing.props, applied[thing.id]);
 			await ThingService.UpdateMany(updated);
 			// Drop the edits, or undoing in the client would show them as changes.
 			const next = new Map(things);

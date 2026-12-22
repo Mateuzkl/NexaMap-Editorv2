@@ -83,6 +83,7 @@ func NewMapService(session *Session, store *MapStore) *MapService {
 // forgetClient drops the item data and looks of clients that are not open
 // any more: they keep the whole client in memory.
 func (ms *MapService) forgetClient() {
+	defer ms.releaseClipboardClient()
 	ms.mu.Lock()
 	defer ms.mu.Unlock()
 	proj, _ := ms.session.Project()
@@ -92,9 +93,6 @@ func (ms *MapService) forgetClient() {
 		}
 	}
 	ms.looks.forget(proj)
-	if ms.clipboardData != nil && ms.clipboardData.project != proj {
-		ms.keepClipboardItemsLocked()
-	}
 	if ms.match != nil && ms.match.project != proj {
 		ms.match = nil
 	}

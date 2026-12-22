@@ -66,6 +66,22 @@ func TestMatch(t *testing.T) {
 	}
 }
 
+// Among nearly identical items the one that behaves the same comes first, and
+// the reason names what differs.
+func TestMatchNearlyIdenticalBehavior(t *testing.T) {
+	wall := testItem(1, 41, "", otitems.FlagUnpassable)
+	floor := testItem(2, 42, "", 0)
+	item := testItem(50, 40, "", 0)
+	got := NewTarget([]Item{wall, floor}).Match([]Item{item})[0]
+	if got.State != StateCheck || got.To != 2 || len(got.Options) != 2 || got.Reason != "only a few pixels or the animation differ" {
+		t.Errorf("with one that fits: %+v", got)
+	}
+	got = NewTarget([]Item{wall}).Match([]Item{item})[0]
+	if got.State != StateCheck || got.To != 1 || got.Reason != "only one of them blocks the way" {
+		t.Errorf("without one that fits: %+v", got)
+	}
+}
+
 // Two small items on an empty tile are not alike because of the empty part.
 func TestDistanceOfSmallItems(t *testing.T) {
 	small := func(red, blue uint8) *look {

@@ -214,6 +214,9 @@ type ImportOptions struct {
 	Towns bool `json:"towns"`
 }
 
+// ErrTilesSkipped tells that an import left out tiles; the others are in the map.
+var ErrTilesSkipped = errors.New("some tiles were outside the map and were skipped")
+
 func (e *Editor) Import(source *otmap.Map, options ImportOptions) (int, error) {
 	return e.ImportItems(source, options, nil)
 }
@@ -231,7 +234,7 @@ func (e *Editor) ImportItems(source *otmap.Map, options ImportOptions, ids *Item
 	source.Each(func(sourcePos otmap.Position, sourceTile *otmap.Tile) {
 		targetPos, ok := sourcePos.Add(options.DX, options.DY, options.DZ)
 		if !ok {
-			failed = errors.New("some tiles were outside the map and were skipped")
+			failed = ErrTilesSkipped
 			return
 		}
 		imported := sourceTile.Clone()
