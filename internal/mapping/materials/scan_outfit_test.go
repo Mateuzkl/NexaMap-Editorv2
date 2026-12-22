@@ -140,3 +140,17 @@ func TestScanLuaNewTableDropsTheOldOutfit(t *testing.T) {
 		t.Fatalf("First %+v, Second %+v: want 41 and none", found["First"].Outfit, found["Second"].Outfit)
 	}
 }
+
+func TestScanLuaOutfitOfAnotherTableIsNotTaken(t *testing.T) {
+	found := scanByName(t, map[string]string{
+		"monster/after.lua": "local alpha = {}\nlocal a = Game.createMonsterType(\"Alpha\")\na:register(alpha)\n" +
+			"local beta = {}\nbeta.outfit = {lookType = 22}\nlocal b = Game.createMonsterType(\"Beta\")\nb:register(beta)\n",
+		"monster/between.lua": "local gamma, delta = {}, {}\nlocal c = Game.createMonsterType(\"Gamma\")\ndelta.outfit = {lookType = 24}\nc:register(gamma)\n" +
+			"local d = Game.createMonsterType(\"Delta\")\nd:register(delta)\n",
+	})
+	for name, look := range map[string]uint16{"Alpha": 0, "Beta": 22, "Gamma": 0, "Delta": 24} {
+		if got := found[name]; got == nil || got.Outfit.LookType != look {
+			t.Errorf("%s = %+v, want look %d", name, got, look)
+		}
+	}
+}

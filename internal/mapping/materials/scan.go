@@ -315,11 +315,32 @@ func luaCreatureCalls(script string) []*CreatureType {
 		}
 		creature.Outfit = luaRegisteredOutfit(script, creature.start, end)
 		if !creature.Outfit.Visible() {
-			creature.Outfit = luaOutfit(script[creature.start:end])
+			creature.Outfit = luaOutfit(luaOwnPart(script, creature.start, end))
 		}
 		out[i] = creature.CreatureType
 	}
 	return out
+}
+
+// luaOwnPart returns what a script says about the creature created at start
+// (the next one at end): up to its registration, without the outfits of tables
+// that other creatures are registered with.
+func luaOwnPart(script string, start, end int) string {
+	table := ""
+	if register := reLuaRegister.FindStringSubmatchIndex(script[start:end]); register != nil {
+		table = script[start+register[2] : start+register[3]]
+		end = start + register[0]
+	}
+	others := map[string]bool{}
+	for _, match := range reLuaRegister.FindAllStringSubmatch(script, -1) {
+		others[match[1]] = match[1] != table
+	}
+	return reOwnedOutfit.ReplaceAllStringFunc(script[start:end], func(owned string) string {
+		if others[reOwnedOutfit.FindStringSubmatch(owned)[1]] {
+			return ""
+		}
+		return owned
+	})
 }
 
 // luaRegisteredOutfit returns the outfit of the table that the creature
