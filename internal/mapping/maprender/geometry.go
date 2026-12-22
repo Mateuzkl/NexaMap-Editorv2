@@ -404,7 +404,8 @@ func stackPattern(count int) (x, y int) {
 	return len(stackCountThresholds) - 1, 1
 }
 
-// creature emits a creature as the client draws it standing still.
+// creature emits a creature as the client draws it standing still, or a
+// square when it has no look or the client nothing to draw for it.
 func (b *geometryBuilder) creature(creature otmap.Creature, position tilePosition, anchorX, anchorY int) {
 	spriteSize := b.scene.SpriteSize
 	color := white
@@ -412,24 +413,30 @@ func (b *geometryBuilder) creature(creature otmap.Creature, position tilePositio
 		color = white.scaled(selectedDim)
 	}
 	outfit := b.scene.Outfit(creature.Name)
+	drawn := b.quadCount
 	if outfit.LookItem != 0 {
-		b.item(otmap.Item{ID: uint32(outfit.LookItem)}, position, anchorX, anchorY, color, hookNone)
-		return
-	}
-	if outfit.LookType == 0 {
-		marker := unknownCreatureColor
-		if creature.NPC {
-			marker = unknownNPCColor
+		if b.hasItemLook(uint32(outfit.LookItem)) {
+			b.item(otmap.Item{ID: uint32(outfit.LookItem)}, position, anchorX, anchorY, color, hookNone)
 		}
-		markerSize := spriteSize / 2
-		b.rect(anchorX+markerSize/2, anchorY+markerSize/2, markerSize, markerSize, marker)
+	} else if outfit.LookType != 0 {
+		if look := b.lookOf(thing.CategoryOutfit, uint32(outfit.LookType)); look != nil {
+			b.outfit(look, outfit, int(creature.Direction&3), anchorX, anchorY, color)
+		}
+	}
+	if b.quadCount > drawn {
 		return
 	}
-	look := b.lookOf(thing.CategoryOutfit, uint32(outfit.LookType))
-	if look == nil {
-		return
+	marker := unknownCreatureColor
+	if creature.NPC {
+		marker = unknownNPCColor
 	}
-	b.outfit(look, outfit, int(creature.Direction&3), anchorX, anchorY, color)
+	markerSize := spriteSize / 2
+	b.rect(anchorX+markerSize/2, anchorY+markerSize/2, markerSize, markerSize, marker)
+}
+
+func (b *geometryBuilder) hasItemLook(id uint32) bool {
+	itemType := b.scene.Items.Get32(id)
+	return itemType != nil && b.lookOf(thing.CategoryItem, itemType.EffectiveClientID()) != nil
 }
 
 func (b *geometryBuilder) outfit(look *thingLook, outfit materials.Outfit, direction, anchorX, anchorY int, color tint) {
@@ -439,7 +446,17 @@ func (b *geometryBuilder) outfit(look *thingLook, outfit materials.Outfit, direc
 	if outfit.Mount != 0 && group.PatternZ > 1 {
 		if mount := b.lookOf(thing.CategoryOutfit, uint32(outfit.Mount)); mount != nil {
 			mountDirection := min(direction, int(mount.frameGroup.PatternX)-1)
-			b.drawLook(mount, 0, pattern{x: mountDirection}, anchorX, anchorY, color, false, nil)
+			var mountColors *[4]uint8
+			if mount.frameGroup.Layers > 1 {
+				mountColors = &[4]uint8{outfit.MountHead, outfit.MountBody, outfit.MountLegs, outfit.MountFeet}
+			}
+			// The client moves back by the mount's displacement, draws the
+			// mount there (less its displacement again) and the rider at that
+			// point whatever its own displacement (see drawCreature in
+			// frontend/src/lib/map/data/things.ts).
+			anchorX, anchorY = anchorX-mount.offsetX, anchorY-mount.offsetY
+			b.drawLook(mount, 0, pattern{x: mountDirection}, anchorX, anchorY, color, false, mountColors)
+			anchorX, anchorY = anchorX+look.offsetX, anchorY+look.offsetY
 			mounted = 1
 		}
 	}

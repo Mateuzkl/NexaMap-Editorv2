@@ -243,6 +243,10 @@ func (w *chunkWriter) creatures(scene *Scene, creatures []otmap.Creature) {
 		w.u8(outfit.Feet)
 		w.u8(outfit.Addons)
 		w.u16(outfit.Mount)
+		w.u8(outfit.MountHead)
+		w.u8(outfit.MountBody)
+		w.u8(outfit.MountLegs)
+		w.u8(outfit.MountFeet)
 		w.u16(outfit.LookItem)
 		w.shortString(creature.Name)
 	}

@@ -141,7 +141,7 @@ func (ms *MapService) chooseItemIDs(path string, choice ItemIDsChoice) (*mapData
 }
 
 // adoptServerData stores the items.xml and server folder found next to the
-// map at path when the client has none yet.
+// map at path, each when the client has none yet.
 func (ms *MapService) adoptServerData(path string) {
 	proj, err := ms.session.Project()
 	if err != nil {
@@ -149,14 +149,17 @@ func (ms *MapService) adoptServerData(path string) {
 	}
 	client := clientKey(proj)
 	config, _ := ms.store.Profile(client)
-	if config.XMLPath != "" || config.ServerDir != "" {
+	if config.ServerDir != "" {
 		return
 	}
 	detected := detectServerData(path)
-	if detected.XMLPath == "" && detected.ServerDir == "" {
+	if detected.ServerDir == "" {
 		return
 	}
-	config.XMLPath, config.ServerDir = detected.XMLPath, detected.ServerDir
+	config.ServerDir = detected.ServerDir
+	if config.XMLPath == "" {
+		config.XMLPath = detected.XMLPath
+	}
 	if err := ms.store.SetProfile(client, config); err != nil {
 		ms.session.Warn("settings: " + err.Error())
 	}

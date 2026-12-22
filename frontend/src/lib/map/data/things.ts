@@ -3,7 +3,7 @@
 import { AF, frameAt, spriteIndex, type Look } from "./appearances";
 import { ItemFlags, TileFlags, type CreatureData } from "./chunks";
 import { TOP_ORDER } from "./items";
-import { composedKey, composeOutfit, packColors } from "../render/composed";
+import { composedKey, composeOutfit, packColors, type OutfitColors } from "../render/composed";
 import { ALPHA, COLORS } from "../constants";
 import type { QuadBatch } from "../render/quadBatch";
 import type { Scene } from "../render/scene";
@@ -170,10 +170,18 @@ export class ThingDrawer {
 		const drawCreature: DrawCreature = (creature, screenX, screenY, x, y, z, alpha, footPhase = null) => {
 			const shade = creature.selected ? ALPHA.selectedShade : 1;
 			if (creature.lookItem) {
-				drawItem(creature.lookItem, 0, x, y, z, screenX, screenY, shade, shade, shade, alpha, 0);
+				if (items.has(creature.lookItem) && scene.looks.items.get(items.client[creature.lookItem]) !== null) {
+					drawItem(creature.lookItem, 0, x, y, z, screenX, screenY, shade, shade, shade, alpha, 0);
+					return;
+				}
+			}
+			const look = creature.lookItem || !creature.lookType ? null : scene.looks.outfits.get(creature.lookType);
+			if (look === undefined) {
+				status.pending = true;
 				return;
 			}
-			if (!creature.lookType) {
+			// No outfit, or one the client has nothing to draw for: a square.
+			if (!look || !look.sprites.some(Boolean)) {
 				const color = creature.npc ? COLORS.unknownNpc : COLORS.unknownMonster;
 				this.batch.rect(screenX + tilePx * 0.25, screenY + tilePx * 0.25, tilePx * 0.5, tilePx * 0.5, [
 					color[0],
@@ -183,12 +191,6 @@ export class ThingDrawer {
 				]);
 				return;
 			}
-			const look = scene.looks.outfits.get(creature.lookType);
-			if (look === undefined) {
-				status.pending = true;
-				return;
-			}
-			if (!look) return;
 			const direction = Math.min(creature.dir, look.patternX - 1);
 			let mounted = 0;
 			let outfitX = screenX - look.offsetX * scale;
@@ -221,7 +223,14 @@ export class ThingDrawer {
 						shade,
 						shade,
 						alpha,
-						null,
+						mount.layers > 1
+							? {
+									head: creature.mountHead,
+									body: creature.mountBody,
+									legs: creature.mountLegs,
+									feet: creature.mountFeet,
+								}
+							: null,
 					);
 					mounted = 1;
 					outfitX = screenX - mount.offsetX * scale;
@@ -410,7 +419,7 @@ export class ThingDrawer {
 		green: number,
 		blue: number,
 		alpha: number,
-		colors: CreatureData | null = null,
+		colors: OutfitColors | null = null,
 	): void {
 		const atlas = this.batch.atlas!;
 		const sprites = scene.sprites;

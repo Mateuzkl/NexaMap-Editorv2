@@ -9,7 +9,6 @@
 import { Atlas } from "./atlas";
 import { ChunkBuffers } from "./chunkBuffers";
 import { chunkKey, chunkOfTile } from "../data/chunks";
-import { TOP_ORDER } from "../data/items";
 import {
 	ALPHA,
 	BLOCK_CHUNKS,
@@ -31,7 +30,7 @@ import { AF } from "../data/appearances";
 import { TileFlags, type CreatureData } from "../data/chunks";
 import type { DrawCreature } from "../data/things";
 import { LightPass } from "./lightPass";
-import { drawOverlays } from "./overlays";
+import { drawOverlays, elevationOf } from "./overlays";
 import { QuadBatch } from "./quadBatch";
 import type { FrameResult, Scene } from "./scene";
 import { ThingDrawer } from "../data/things";
@@ -354,13 +353,7 @@ export class MapRenderer {
 	/** How far things on a tile are raised: the elevation of its items under the top ones (at most 24 pixels). */
 	private tileElevation(scene: Scene, x: number, y: number, z: number): number {
 		const tile = scene.chunks.peekTile(x, y, z);
-		if (!tile) return 0;
-		let elevation = 0;
-		for (const id of tile.ids) {
-			if (scene.items.top[id] === TOP_ORDER.top) continue;
-			elevation += scene.looks.items.get(scene.items.client[id])?.elevation ?? 0;
-		}
-		return Math.min(elevation, PLAY.maxElevation);
+		return tile ? elevationOf(scene, tile) : 0;
 	}
 
 	/** The play view's light: the world light (none under ground), at least

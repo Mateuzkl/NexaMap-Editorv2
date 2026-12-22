@@ -179,6 +179,10 @@ function creature(seed: number): CreatureData {
 		feet: (seed * 7) % 133,
 		addons: seed % 4,
 		mount: seed % 6 === 0 ? 300 : 0,
+		mountHead: 0,
+		mountBody: 0,
+		mountLegs: 0,
+		mountFeet: 0,
 		lookItem: seed % 7 === 0 ? 200 : 0,
 		name: `creature ${seed}`,
 	};

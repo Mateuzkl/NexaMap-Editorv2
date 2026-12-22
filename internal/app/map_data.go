@@ -26,6 +26,7 @@ package app
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -38,6 +39,7 @@ import (
 	"github.com/nekiro/ots-creator/internal/fsutil"
 	"github.com/nekiro/ots-creator/internal/mapping/mapedit"
 	"github.com/nekiro/ots-creator/internal/mapping/materials"
+	"github.com/nekiro/ots-creator/internal/mapping/otmap"
 )
 
 var errNoItemsOTB = errors.New("maps on server item ids need the items.otb of the server: attach it to the client")
@@ -630,13 +632,51 @@ func (data *mapData) allCreatures() []*materials.CreatureType {
 }
 
 func (data *mapData) outfit(creature string) (materials.Outfit, bool) {
-	if found := data.creatures[strings.ToLower(creature)]; found != nil {
+	found := data.creatures[strings.ToLower(creature)]
+	if found != nil && found.Outfit.Visible() {
 		return found.Outfit, true
 	}
-	if found := materials.BuiltinCreature(creature); found != nil {
-		return found.Outfit, true
+	if builtin := materials.BuiltinCreature(creature); builtin != nil {
+		return builtin.Outfit, true
 	}
-	return materials.Outfit{}, false
+	return materials.Outfit{}, found != nil
+}
+
+// maxNamedCreatures bounds the names listed by creatureWarnings.
+const maxNamedCreatures = 5
+
+// creatureWarnings tells which creatures of a map have no outfit in the
+// server data: they show as squares until the right folder is chosen.
+func (data *mapData) creatureWarnings(gameMap *otmap.Map) []string {
+	missing := map[string]string{} // by lower case name
+	seen := map[string]bool{}
+	gameMap.EachStored(func(_ otmap.Position, tile *otmap.Tile) {
+		for _, creature := range tile.Creatures() {
+			if seen[creature.Name] {
+				continue
+			}
+			seen[creature.Name] = true
+			if outfit, _ := data.outfit(creature.Name); !outfit.Visible() {
+				key := strings.ToLower(creature.Name)
+				if name, ok := missing[key]; !ok || creature.Name < name {
+					missing[key] = creature.Name
+				}
+			}
+		}
+	})
+	if len(missing) == 0 {
+		return nil
+	}
+	names := slices.Sorted(maps.Keys(missing))
+	more := ""
+	if len(names) > maxNamedCreatures {
+		names, more = names[:maxNamedCreatures], ", ..."
+	}
+	for i, key := range names {
+		names[i] = missing[key]
+	}
+	return []string{fmt.Sprintf("%d creatures have no outfit and show as squares (%s%s): choose the folder with the server's monsters and NPCs in Server data",
+		len(missing), strings.Join(names, ", "), more)}
 }
 
 // setData keeps data for its mode and gives it to the open maps of that

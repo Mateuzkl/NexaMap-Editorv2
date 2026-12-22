@@ -2,6 +2,7 @@ package materials
 
 import (
 	"io/fs"
+	"math"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -19,18 +20,31 @@ const (
 	maxScanFileSize = 2 << 20
 	// xmlSniffBytes is how much of an XML file is checked for a creature
 	// root before parsing it.
-	xmlSniffBytes = 512
+	// Files may start with a long license or author comment.
+	xmlSniffBytes = 4096
 )
 
 var (
-	reMonsterType = regexp.MustCompile(`Game\.createMonsterType\(\s*["']([^"']+)["']`)
-	reNpcType     = regexp.MustCompile(`Game\.createNpcType\(\s*["']([^"']+)["']`)
-	reNpcVar      = regexp.MustCompile(`(?:internalNpcName|npcName)\s*=\s*["']([^"']+)["']`)
-	reNpcConfig   = regexp.MustCompile(`npcConfig\.name\s*=\s*["']([^"']+)["']`)
-	reTableName   = regexp.MustCompile(`(?m)^\s*(?:key|name)\s*=\s*["']([^"']+)["']`)
-	reOutfit      = regexp.MustCompile(`(?s)(?:\.outfit|\blook)\s*=\s*\{(.*?)\}`)
-	reKeyValue    = regexp.MustCompile(`(\w+)\s*=\s*(\d+)`)
+	reMonsterType = regexp.MustCompile(`Game\.createMonsterType\(\s*` + luaString)
+	reNpcType     = regexp.MustCompile(`Game\.createNpcType\(\s*` + luaString)
+	reNpcVar      = regexp.MustCompile(`(?:internalNpcName|npcName)\s*=\s*` + luaString)
+	reNpcConfig   = regexp.MustCompile(`npcConfig\.name\s*=\s*` + luaString)
+	reTableName   = regexp.MustCompile(`(?m)^\s*(?:key|name)\s*=\s*` + luaString)
+	// reOutfit finds outfit tables: monster.outfit = {..}, look = {..} and
+	// mType:outfit({..}).
+	reOutfit   = regexp.MustCompile(`(?s)\b(?:outfit|look)\s*(?:=|\()\s*\{(.*?)\}`)
+	reKeyValue = regexp.MustCompile(`(\w+)\s*=\s*(\d+)`)
+	// reLuaToken finds comments, and strings so that a "--" inside one is
+	// not taken for a comment.
+	reLuaToken = regexp.MustCompile(`(?s)--\[\[.*?\]\]|--[^\n]*|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'`)
 )
+
+// luaString matches a quoted string; the other quote may be in it
+// ("Mooh'Tah Master"). See quoted.
+const luaString = `(?:"([^"\n]+)"|'([^'\n]+)')`
+
+// quoted returns the text of the luaString that ends a pattern.
+func quoted(match []string) string { return match[len(match)-2] + match[len(match)-1] }
 
 var ignoredCreatureDirs = map[string]bool{
 	"node_modules":    true,
@@ -85,15 +99,24 @@ var ignoredCreatureDirs = map[string]bool{
 // a file may hold another name than the one the map spawns.
 func ScanCreatures(dir string) ([]*CreatureType, error) {
 	var out []*CreatureType
-	seen := map[string]bool{}
+	seen := map[string]*CreatureType{}
 	add := func(creature *CreatureType) {
 		key := strings.ToLower(creature.Name)
-		if creature.Name == "" || seen[key] {
+		if creature.Name == "" {
 			return
 		}
-		seen[key] = true
+		if known := seen[key]; known != nil {
+			// The first definition wins, unless only a later one has a look.
+			if !known.Outfit.Visible() {
+				known.Outfit = creature.Outfit
+			}
+			return
+		}
+		seen[key] = creature
 		out = append(out, creature)
 	}
+	// npcNames are the names inside npc files called otherwise.
+	var npcNames []*CreatureType
 	// xmlFiles holds the creature of each xml file by its cleaned lower case
 	// path, for the registries resolved after the walk.
 	xmlFiles := map[string]*CreatureType{}
@@ -137,7 +160,17 @@ func ScanCreatures(dir string) ([]*CreatureType, error) {
 				registries = append(registries, path)
 			} else if creature := xmlCreature(data); creature != nil {
 				xmlFiles[strings.ToLower(filepath.Clean(path))] = creature
-				add(creature)
+				// Servers load an npc by its file name, which is the name
+				// maps spawn it with.
+				file := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
+				if creature.NPC && !strings.EqualFold(creature.Name, file) {
+					byFile := *creature
+					byFile.Name = file
+					add(&byFile)
+					npcNames = append(npcNames, creature)
+				} else {
+					add(creature)
+				}
 			}
 			return nil
 		}
@@ -146,6 +179,9 @@ func ScanCreatures(dir string) ([]*CreatureType, error) {
 		}
 		return nil
 	})
+	for _, creature := range npcNames {
+		add(creature)
+	}
 	for _, registry := range registries {
 		for _, creature := range registryCreatures(registry, xmlFiles) {
 			add(creature)
@@ -210,8 +246,16 @@ func xmlCreature(data []byte) *CreatureType {
 		}
 		creature.Outfit = Outfit{
 			LookType: node.U16("type"), Head: uint8(node.Int("head")), Body: uint8(node.Int("body")),
-			Legs: uint8(node.Int("legs")), Feet: uint8(node.Int("feet")), Addons: uint8(node.Int("addons")),
-			Mount: node.U16("mount"), LookItem: node.U16("typeex"),
+			Legs: uint8(node.Int("legs")), Feet: uint8(node.Int("feet")),
+			Addons:    uint8(node.Int("addons") | node.Int("addon")),
+			Mount:     node.U16("mount"),
+			MountHead: uint8(node.Int("mounthead")), MountBody: uint8(node.Int("mountbody")),
+			MountLegs: uint8(node.Int("mountlegs")), MountFeet: uint8(node.Int("mountfeet")),
+		}
+		for _, key := range []string{"typeex", "item", "lookex"} {
+			if creature.Outfit.LookItem == 0 {
+				creature.Outfit.LookItem = node.U16(key)
+			}
 		}
 	}
 	return creature
@@ -221,57 +265,116 @@ func luaCreatures(script string) []*CreatureType {
 	if !strings.Contains(script, "createMonsterType") && !strings.Contains(script, "createNpcType") && !strings.Contains(script, "npcConfig") {
 		return nil
 	}
-	var out []*CreatureType
-	outfit := func() Outfit {
-		var result Outfit
-		match := reOutfit.FindStringSubmatch(script)
-		if match == nil {
-			return result
-		}
-		for _, pair := range reKeyValue.FindAllStringSubmatch(match[1], -1) {
-			value, _ := strconv.Atoi(pair[2])
-			switch strings.ToLower(pair[1]) {
-			case "looktype", "type":
-				result.LookType = uint16(value)
-			case "lookhead", "head":
-				result.Head = uint8(value)
-			case "lookbody", "body":
-				result.Body = uint8(value)
-			case "looklegs", "legs":
-				result.Legs = uint8(value)
-			case "lookfeet", "feet":
-				result.Feet = uint8(value)
-			case "lookaddons", "addons":
-				result.Addons = uint8(value)
-			case "lookmount", "mount":
-				result.Mount = uint16(value)
-			case "looktypeex", "typeex":
-				result.LookItem = uint16(value)
-			}
-		}
-		return result
+	script = withoutLuaComments(script)
+	if several := luaCreatureCalls(script); len(several) > 1 {
+		return several
 	}
 	if strings.Contains(script, "createMonsterType") {
-		if match := reMonsterType.FindStringSubmatch(script); match != nil {
-			out = append(out, &CreatureType{Name: match[1], Outfit: outfit()})
-			return out
-		}
-		if match := reTableName.FindStringSubmatch(script); match != nil {
-			out = append(out, &CreatureType{Name: match[1], Outfit: outfit()})
-			return out
+		for _, pattern := range []*regexp.Regexp{reMonsterType, reTableName} {
+			if match := pattern.FindStringSubmatch(script); match != nil {
+				return []*CreatureType{{Name: quoted(match), Outfit: luaOutfit(script)}}
+			}
 		}
 	}
-	name := ""
+	if !strings.Contains(script, "createNpcType") && !strings.Contains(script, "npcConfig") {
+		return nil
+	}
 	for _, pattern := range []*regexp.Regexp{reNpcType, reNpcVar, reNpcConfig, reTableName} {
 		if match := pattern.FindStringSubmatch(script); match != nil {
-			name = match[1]
-			break
+			return []*CreatureType{{Name: quoted(match), NPC: true, Outfit: luaOutfit(script)}}
 		}
 	}
-	if name != "" && (strings.Contains(script, "createNpcType") || strings.Contains(script, "npcConfig")) {
-		out = append(out, &CreatureType{Name: name, NPC: true, Outfit: outfit()})
+	return nil
+}
+
+// luaCreatureCalls returns the creatures a script creates by name, each
+// with the outfit set between its creation and the next one.
+func luaCreatureCalls(script string) []*CreatureType {
+	type call struct {
+		start int
+		*CreatureType
+	}
+	var calls []call
+	for _, pattern := range []*regexp.Regexp{reMonsterType, reNpcType} {
+		for _, at := range pattern.FindAllStringIndex(script, -1) {
+			name := quoted(pattern.FindStringSubmatch(script[at[0]:at[1]]))
+			calls = append(calls, call{at[0], &CreatureType{Name: name, NPC: pattern == reNpcType}})
+		}
+	}
+	slices.SortFunc(calls, func(left, right call) int { return left.start - right.start })
+	out := make([]*CreatureType, len(calls))
+	for i, creature := range calls {
+		end := len(script)
+		if i+1 < len(calls) {
+			end = calls[i+1].start
+		}
+		creature.Outfit = luaOutfit(script[creature.start:end])
+		out[i] = creature.CreatureType
 	}
 	return out
+}
+
+func withoutLuaComments(script string) string {
+	return reLuaToken.ReplaceAllStringFunc(script, func(token string) string {
+		if strings.HasPrefix(token, "--") {
+			return ""
+		}
+		return token
+	})
+}
+
+// luaOutfit reads the first outfit table of a script that shows something:
+// a table of variables (lookType = row.look.type) has no numbers to read.
+func luaOutfit(script string) Outfit {
+	for _, match := range reOutfit.FindAllStringSubmatch(script, -1) {
+		if outfit := luaOutfitTable(match[1]); outfit.Visible() {
+			return outfit
+		}
+	}
+	return Outfit{}
+}
+
+func luaOutfitTable(table string) Outfit {
+	var outfit Outfit
+	for _, pair := range reKeyValue.FindAllStringSubmatch(table, -1) {
+		// Out of range reads as 0: a wrapped number is another creature's look.
+		wide, _ := strconv.ParseUint(pair[2], 10, 64)
+		var look uint16
+		var part uint8
+		if wide <= math.MaxUint16 {
+			look = uint16(wide)
+		}
+		if wide <= math.MaxUint8 {
+			part = uint8(wide)
+		}
+		switch strings.TrimPrefix(strings.ToLower(pair[1]), "look") {
+		case "type":
+			outfit.LookType = look
+		case "typeex":
+			outfit.LookItem = look
+		case "head":
+			outfit.Head = part
+		case "body":
+			outfit.Body = part
+		case "legs":
+			outfit.Legs = part
+		case "feet":
+			outfit.Feet = part
+		case "addons":
+			outfit.Addons = part
+		case "mount":
+			outfit.Mount = look
+		case "mounthead":
+			outfit.MountHead = part
+		case "mountbody":
+			outfit.MountBody = part
+		case "mountlegs":
+			outfit.MountLegs = part
+		case "mountfeet":
+			outfit.MountFeet = part
+		}
+	}
+	return outfit
 }
 
 func AutoTilesets(db *otitems.DB) []*Tileset {

@@ -154,6 +154,7 @@ func (ms *MapService) OpenMap(path string, itemIDs ItemIDsChoice) (OpenResult, e
 		newer := fmt.Sprintf("the map was saved with a newer items.otb (client version %d, loaded %d)", gameMap.ItemsMinor, items.MinorVersion)
 		warnings = append([]string{newer}, warnings...)
 	}
+	warnings = append(warnings, data.creatureWarnings(gameMap)...)
 	report("Preparing the editor", progressPreparing)
 	opened := ms.add(gameMap, path, data)
 	// Loading leaves as much garbage as the map itself: give it back to the
