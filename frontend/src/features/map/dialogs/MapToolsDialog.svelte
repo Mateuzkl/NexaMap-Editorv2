@@ -108,7 +108,9 @@
 
 	async function run(tool: Tool) {
 		const useSelection = onSelection && hasSelection && tool.selection !== null;
-		if (tool.confirm && !(await ask({ title: tool.label, message: tool.confirm, ok: "Continue" }))) return;
+		// The confirmations describe the whole map; on a selection say so instead.
+		const message = useSelection ? `${tool.label} in the selection? (Ctrl+Z undoes it.)` : tool.confirm;
+		if (tool.confirm && !(await ask({ title: tool.label, message: message!, ok: "Continue" }))) return;
 		const name = useSelection ? tool.selection! : tool.all;
 		await mapCommands.tool(name, useSelection && SELECTION_ARG_TOOLS.has(name), tool.label);
 	}
