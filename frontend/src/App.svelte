@@ -15,6 +15,7 @@
 	import SettingsDialog from "./features/dialogs/settings/SettingsDialog.svelte";
 	import DurationsDialog from "./features/tools/DurationsDialog.svelte";
 	import ObdViewerDialog from "./features/tools/ObdViewerDialog.svelte";
+	import MountDialog from "./features/tools/MountDialog.svelte";
 	import OptimizeDialog from "./features/tools/OptimizeDialog.svelte";
 	import SlicerDialog from "./features/tools/SlicerDialog.svelte";
 	import SheetExportDialog from "./features/tools/SheetExportDialog.svelte";
@@ -230,6 +231,7 @@
 {#if app.dialog === "market"}<MarketDialog />{/if}
 {#if app.dialog === "compare" && app.open}<CompareDialog />{/if}
 {#if app.dialog === "reorder" && app.open}<ReorderDialog />{/if}
+{#if app.dialog === "mounts" && app.open}<MountDialog />{/if}
 {#if app.dialog === "replaceRefs" && app.open && app.selectedSprites.length}<ReplaceRefsDialog />{/if}
 {#if app.dialog === "exportSprites" && app.open}<ExportSpritesDialog />{/if}
 {#if app.dialog === "itemsOtb" && app.open}<ItemsOtbDialog />{/if}

@@ -32,6 +32,14 @@ the open client; object changes show after **Reload from client**.
 - **Find and tools:** a find panel with replace and remove; map tools (unknown items,
   corpses, empty spawns, spawn times, unseen tiles, borders) on the selection or the whole map; import
   of another map at an offset; minimap export.
+- **Other servers:** the same number is another item in each server. Copy on a map, open the
+  client of the other server and paste: the editor finds each item there by its picture
+  (every frame) and type, whatever the ids are. A window lists the result: only identical
+  items without any doubt change by themselves, and for the others you accept the
+  suggestion, choose an item or leave it out. **Import map** does the same with a whole
+  map when you pick the client it was made for (and its `items.otb`). Your choices are
+  remembered for the next time between the same two servers. Items the open client does
+  not have are not added to it.
 - **Big maps:** the backend builds the drawing data of each 32×32 chunk once and the GPU
   keeps it (WebGL2), so panning and zooming only move the camera and only animated sprites
   update per frame. Plain tiles are stored packed, so maps with millions of tiles stay

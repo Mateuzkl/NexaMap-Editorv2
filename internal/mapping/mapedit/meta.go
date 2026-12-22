@@ -214,7 +214,16 @@ type ImportOptions struct {
 	Towns bool `json:"towns"`
 }
 
+// ErrTilesSkipped tells that an import left out tiles; the others are in the map.
+var ErrTilesSkipped = errors.New("some tiles were outside the map and were skipped")
+
 func (e *Editor) Import(source *otmap.Map, options ImportOptions) (int, error) {
+	return e.ImportItems(source, options, nil)
+}
+
+// ImportItems is Import of a map of another server: ids gives its items their
+// ids in this one (nil: the ids are the same).
+func (e *Editor) ImportItems(source *otmap.Map, options ImportOptions, ids *ItemMap) (int, error) {
 	tx := e.Begin("Import map", 0)
 	tx.Meta()
 	houseIDs := e.importHouses(source, options)
@@ -225,10 +234,18 @@ func (e *Editor) Import(source *otmap.Map, options ImportOptions) (int, error) {
 	source.Each(func(sourcePos otmap.Position, sourceTile *otmap.Tile) {
 		targetPos, ok := sourcePos.Add(options.DX, options.DY, options.DZ)
 		if !ok {
-			failed = errors.New("some tiles were outside the map and were skipped")
+			failed = ErrTilesSkipped
 			return
 		}
-		e.importTile(tx.Edit(targetPos), sourceTile, houseIDs, options)
+		imported := sourceTile.Clone()
+		if ids != nil {
+			imported.Ground, imported.Items = ids.stack(imported.Ground, imported.Items)
+			// Everything on it is left out: it only clears a tile it replaces.
+			if imported.Empty() && (!options.Replace || e.Map.Tile(targetPos) == nil) {
+				return
+			}
+		}
+		e.importTile(tx.Edit(targetPos), imported, houseIDs, options)
 	})
 	changed := tx.Commit()
 	return changed, failed
@@ -283,8 +300,8 @@ func (e *Editor) importTownsAndWaypoints(source *otmap.Map, options ImportOption
 	}
 }
 
-func (e *Editor) importTile(target, sourceTile *otmap.Tile, houseIDs map[uint32]uint32, options ImportOptions) {
-	imported := sourceTile.Clone()
+// importTile puts imported, which it may keep, on target.
+func (e *Editor) importTile(target, imported *otmap.Tile, houseIDs map[uint32]uint32, options ImportOptions) {
 	imported.SetSelected(false)
 	if options.Houses == importHousesSkip {
 		imported.HouseID = 0

@@ -8,10 +8,7 @@ import (
 	"github.com/nekiro/ots-creator/internal/mapping/otmap"
 )
 
-var (
-	errNothingSelected       = errors.New("nothing is selected")
-	errClipboardModeMismatch = errors.New("the clipboard uses a different item ID mode; copy items from a map with the same mode")
-)
+var errNothingSelected = errors.New("nothing is selected")
 
 // selectionEdit is edit for selection changes: Count is the size of the
 // selection afterwards.
@@ -62,26 +59,6 @@ func (ms *MapService) CopyAt(id int, floor int) (tiles int, err error) {
 	return ms.copySelection(id, floor)
 }
 
-func (ms *MapService) clearClipboardLocked() {
-	ms.clipboard = nil
-	ms.clipboardMode = ""
-	ms.clipboardMapID = 0
-	ms.clipboardClient = ""
-}
-
-// dropStaleClipboardLocked releases the clipboard if the open client project
-// changed since the copy was taken, preventing stale memory retention and
-// cross-client ID corruption.
-func (ms *MapService) dropStaleClipboardLocked() {
-	if ms.clipboard == nil || ms.clipboardClient == "" {
-		return
-	}
-	proj, err := ms.session.Project()
-	if err != nil || clientKey(proj) != ms.clipboardClient {
-		ms.clearClipboardLocked()
-	}
-}
-
 func (ms *MapService) copySelection(id int, floor int) (tiles int, err error) {
 	err = ms.withMap(id, func(opened *openMap, data *mapData) error {
 		var clip *mapedit.Clip
@@ -93,10 +70,7 @@ func (ms *MapService) copySelection(id int, floor int) (tiles int, err error) {
 		if clip == nil {
 			return errNothingSelected
 		}
-		ms.clipboard = clip
-		ms.clipboardMode = opened.editor.Items.Mode
-		ms.clipboardMapID = id
-		ms.clipboardClient = data.client
+		ms.setClipboardLocked(id, clip, data)
 		tiles = len(clip.Tiles)
 		return nil
 	})
@@ -123,10 +97,7 @@ func (ms *MapService) cutSelection(id int, floor int) (MapChange, error) {
 		if clip == nil {
 			return 0, errNothingSelected
 		}
-		ms.clipboard = clip
-		ms.clipboardMode = editor.Items.Mode
-		ms.clipboardMapID = id
-		ms.clipboardClient = data.client
+		ms.setClipboardLocked(id, clip, data)
 		return len(clip.Tiles), nil
 	})
 }
@@ -137,36 +108,37 @@ func (ms *MapService) cutSelection(id int, floor int) (MapChange, error) {
 func (ms *MapService) ClipboardPreview(id int, maxTiles int) (*mapedit.Clip, error) {
 	ms.mu.Lock()
 	defer ms.mu.Unlock()
-	ms.dropStaleClipboardLocked()
-	if ms.clipboard == nil || len(ms.clipboard.Tiles) == 0 {
+	if ms.clipboard == nil {
 		return nil, nil
 	}
-	if opened := ms.maps[id]; opened != nil && ms.clipboardMode != opened.editor.Items.Mode {
-		return nil, errClipboardModeMismatch
+	_, data, err := ms.get(id)
+	if err != nil {
+		return nil, err
 	}
-	return ms.clipboard.Preview(maxTiles), nil
+	clip, err := ms.clipboardForLocked(data)
+	if err != nil {
+		return nil, err
+	}
+	return clip.Preview(maxTiles), nil
 }
 
 // Paste puts the clipboard with its top-left corner at pos.
 func (ms *MapService) Paste(id int, pos otmap.Position) (MapChange, error) {
 	var strippedHouses bool
-	change, err := ms.edit(id, func(editor *mapedit.Editor, _ *mapData) (int, error) {
-		ms.dropStaleClipboardLocked()
-		if ms.clipboard != nil && ms.clipboardMode != editor.Items.Mode {
-			return 0, errClipboardModeMismatch
-		}
-		if ms.clipboardMapID != 0 && ms.clipboardMapID != id {
-			var err error
-			strippedHouses, err = editor.PasteCrossMap(ms.clipboard, pos)
-			if err != nil {
-				return 0, err
-			}
-			return len(ms.clipboard.Tiles), nil
-		}
-		if err := editor.Paste(ms.clipboard, pos); err != nil {
+	change, err := ms.edit(id, func(editor *mapedit.Editor, data *mapData) (int, error) {
+		clip, err := ms.clipboardForLocked(data)
+		if err != nil {
 			return 0, err
 		}
-		return len(ms.clipboard.Tiles), nil
+		if ms.clipboardMapID != 0 && ms.clipboardMapID != id {
+			strippedHouses, err = editor.PasteCrossMap(clip, pos)
+		} else {
+			err = editor.Paste(clip, pos)
+		}
+		if err != nil {
+			return 0, err
+		}
+		return len(clip.Tiles), nil
 	})
 	if err == nil && strippedHouses {
 		change.Warnings = append(change.Warnings, "Cleared source map house IDs when pasting into a different map to avoid house ID conflicts.")

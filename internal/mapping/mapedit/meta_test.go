@@ -441,6 +441,35 @@ func TestImportPlacesTilesAtOffset(t *testing.T) {
 	}
 }
 
+func TestImportItemsLeftOutClearsOnlyReplacedTiles(t *testing.T) {
+	for _, replace := range []bool{false, true} {
+		e := testEditor(t)
+		e.Map.SetTile(at(10, 10), &otmap.Tile{Ground: otmap.Item{ID: sandID}})
+		source := metaSource()
+		source.SetTile(at(12, 10), &otmap.Tile{Ground: otmap.Item{ID: grassA}})
+		changed, err := e.ImportItems(source, ImportOptions{Replace: replace}, &ItemMap{Items: e.Items})
+		want := 0
+		if replace {
+			want = 1
+		}
+		if changed != want || err != nil {
+			t.Fatalf("replace %v: ImportItems = %d, %v, want %d", replace, changed, err, want)
+		}
+		if tile := e.Map.Tile(at(10, 10)); tile.Empty() != replace {
+			t.Fatalf("replace %v: tile = %+v", replace, tile)
+		}
+		if e.Map.Tile(at(12, 10)) != nil {
+			t.Fatalf("replace %v: an empty tile was added", replace)
+		}
+		if replace {
+			e.Undo()
+			if got := toolsGroundAndItems(e.Map.Tile(at(10, 10))); !slices.Equal(got, []uint16{sandID}) {
+				t.Fatalf("after undo = %v, want the sand back", got)
+			}
+		}
+	}
+}
+
 func TestImportSkipsTilesOutsideMapAndReportsIt(t *testing.T) {
 	e := testEditor(t)
 	source := metaSource()

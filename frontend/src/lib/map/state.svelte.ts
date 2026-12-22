@@ -5,8 +5,10 @@ import {
 	MapService,
 	type DataInfo,
 	type EditorSettings,
+	type ImportOptions,
 	type MapChange,
 	type MapInfo,
+	type MatchPlan,
 	type Palette,
 	type Position,
 	type RecentMap,
@@ -54,6 +56,7 @@ export type MapDialog =
 	| "room"
 	| "learnBorder"
 	| "quickReplace"
+	| "matchItems"
 	| null;
 
 export type Focus =
@@ -197,6 +200,8 @@ class MapState {
 	/** Command palette: null closed, otherwise the text it opens with. */
 	command = $state<string | null>(null);
 	dialog = $state<MapDialog>(null);
+	/** The items of another server the match dialog shows, to paste them or (with options) to import a map. */
+	match = $state.raw<{ plan: MatchPlan; mapId: number; importOptions?: ImportOptions } | null>(null);
 	/** Tile right-clicked when opening Hunt Forge from the map context menu. */
 	huntForgeAnchor = $state.raw<Position | null>(null);
 	/** Item ID to pre-select when opening Quick Replace Items from a tile right-click. */

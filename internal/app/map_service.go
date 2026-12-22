@@ -52,12 +52,21 @@ type MapService struct {
 	maps   map[int]*openMap
 	lastID int
 	// data is the item data of the open client by item id mode.
-	data            map[otitems.Mode]*mapData
-	clipboard       *mapedit.Clip
-	clipboardMode   otitems.Mode
-	clipboardMapID  int
-	clipboardClient string
-	activeID        int
+	data           map[otitems.Mode]*mapData
+	clipboard      *mapedit.Clip
+	clipboardMapID int
+	// clipboardKey tells which items the ids of the clipboard mean.
+	clipboardKey itemsKey
+	// clipboardData describes these items while their client is open;
+	// clipboardItems keeps what is needed of them afterwards.
+	clipboardData  *mapData
+	clipboardItems *foreignItems
+	// clipboardReady is the clipboard with the items of another server.
+	clipboardReady *readyClip
+	// match is the item match the user is looking at.
+	match     *itemMatch
+	lastMatch int
+	activeID  int
 	// looks keeps the sprite looks of items for finding look-alikes.
 	looks lookCache
 	// closed is called (under the lock) when a map closes.
@@ -74,6 +83,7 @@ func NewMapService(session *Session, store *MapStore) *MapService {
 // forgetClient drops the item data and looks of clients that are not open
 // any more: they keep the whole client in memory.
 func (ms *MapService) forgetClient() {
+	defer ms.releaseClipboardClient()
 	ms.mu.Lock()
 	defer ms.mu.Unlock()
 	proj, _ := ms.session.Project()
@@ -83,6 +93,9 @@ func (ms *MapService) forgetClient() {
 		}
 	}
 	ms.looks.forget(proj)
+	if ms.match != nil && ms.match.project != proj {
+		ms.match = nil
+	}
 }
 
 // get returns an open map and the item data of its mode. The caller holds
