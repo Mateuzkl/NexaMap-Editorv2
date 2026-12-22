@@ -173,6 +173,10 @@ class MapState {
 	revealItem = $state<{ id: number } | null>(null);
 	/** A brush picked from the map: the library shows its tab. */
 	revealBrush = $state<{ name: string; kind: string } | null>(null);
+	/** A palette tab asked for from a menu or a shortcut; the library shows it and clears this. */
+	paletteTab = $state<"terrain" | "decor" | "items" | "creatures" | null>(null);
+	/** Where the camera was before each jump, per map (Navigate › Previous position). */
+	posHistory = $state.raw<Record<number, Position[]>>({});
 
 	view = $state<ViewOptions>(loadJson(VIEW_KEY, DEFAULT_VIEW));
 	selection = $state<SelectionOptions>(loadSelection());

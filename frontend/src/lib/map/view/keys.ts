@@ -7,11 +7,12 @@ import { mapCommands, selectionScope } from "./commands";
 import { comboOf } from "./keycombo";
 import { map, selectBrush } from "../state.svelte";
 import { MAX_BRUSH_SIZE } from "../constants";
+import { panels, toggleMapFocus, toggleMinimap } from "./layout.svelte";
 
 export { comboOf };
 
-export type KeyGroup = "Drawing" | "Selection" | "View" | "Map";
-export const KEY_GROUPS: KeyGroup[] = ["Drawing", "Selection", "View", "Map"];
+export type KeyGroup = "Drawing" | "Selection" | "View" | "Window" | "Map";
+export const KEY_GROUPS: KeyGroup[] = ["Drawing", "Selection", "View", "Window", "Map"];
 
 export interface KeyAction {
 	id: string;
@@ -121,6 +122,73 @@ export const KEY_ACTIONS: KeyAction[] = [
 	},
 	{ id: "play", group: "View", label: "Play from here", keys: ["P"], run: () => mapCommands.play() },
 	{ id: "lights", group: "View", label: "Lights", keys: ["I"], run: () => (map.view.lights = !map.view.lights) },
+	{
+		id: "previousPosition",
+		group: "View",
+		label: "Go to the previous position",
+		keys: ["Backspace"],
+		run: mapCommands.previousPosition,
+		repeat: true,
+	},
+	{
+		id: "screenshot",
+		group: "View",
+		label: "Save screenshot of the view",
+		keys: ["F10"],
+		run: mapCommands.exportImage,
+	},
+
+	{
+		id: "togglePalette",
+		group: "Window",
+		label: "Show or hide the palette panel",
+		keys: ["Ctrl+1"],
+		run: () => (panels.palette = !panels.palette),
+	},
+	{
+		id: "toggleInspector",
+		group: "Window",
+		label: "Show or hide the inspector panel",
+		keys: ["Ctrl+2"],
+		run: () => (panels.inspector = !panels.inspector),
+	},
+	{ id: "minimap", group: "Window", label: "Show or hide the minimap", keys: ["M"], run: toggleMinimap },
+	{ id: "mapFocus", group: "Window", label: "Maximize the map area", keys: ["F11"], run: toggleMapFocus },
+	{
+		id: "paletteTerrain",
+		group: "Window",
+		label: "Palette: terrain",
+		keys: ["T"],
+		run: () => mapCommands.showPalette("terrain"),
+	},
+	{
+		id: "paletteDecor",
+		group: "Window",
+		label: "Palette: decor (doodads)",
+		keys: ["D"],
+		run: () => mapCommands.showPalette("decor"),
+	},
+	{
+		id: "paletteItems",
+		group: "Window",
+		label: "Palette: raw items",
+		keys: ["R"],
+		run: () => mapCommands.showPalette("items"),
+	},
+	{
+		id: "paletteCreatures",
+		group: "Window",
+		label: "Palette: creatures",
+		keys: ["C"],
+		run: () => mapCommands.showPalette("creatures"),
+	},
+	{
+		id: "paletteWorld",
+		group: "Window",
+		label: "World: towns, houses, waypoints and zones",
+		keys: ["Z"],
+		run: mapCommands.showWorld,
+	},
 
 	{ id: "new", group: "Map", label: "New map", keys: ["Ctrl+N"], run: mapCommands.newMap, always: true },
 	{ id: "open", group: "Map", label: "Open map", keys: ["Ctrl+O"], run: () => mapCommands.open(), always: true },
@@ -132,6 +200,13 @@ export const KEY_ACTIONS: KeyAction[] = [
 		keys: ["Ctrl+Shift+S"],
 		run: () => mapCommands.save(true),
 		always: true,
+	},
+	{
+		id: "mapProperties",
+		group: "Map",
+		label: "Map properties and statistics",
+		keys: ["F8"],
+		run: mapCommands.mapProperties,
 	},
 	{ id: "close", group: "Map", label: "Close the map", keys: ["Ctrl+W"], run: () => mapCommands.close() },
 	{ id: "undo", group: "Map", label: "Undo", keys: ["Ctrl+Z"], run: mapCommands.undo, repeat: true },

@@ -23,6 +23,8 @@
 	import { map } from "../lib/map/state.svelte";
 	import { mapMenus } from "../lib/map/view/menus";
 	import { mapCommands } from "../lib/map/view/commands";
+	import { keyLabel } from "../lib/map/view/keys";
+	import { panels } from "../lib/map/view/layout.svelte";
 
 	const noProject = () => !app.open;
 	const nothingToCompile = () => !app.open || !(app.project?.info.changed || app.dirty || !app.project?.info.datPath);
@@ -236,6 +238,40 @@
 				title="History: go back to any step"
 				disabled={!map.active?.canUndo && !map.active?.canRedo}
 				onclick={mapCommands.historyMenu}><Icon name="history" /></button
+			>
+			<span class="t-vsep"></span>
+			<button
+				class="t-icon-btn"
+				title="Cut ({keyLabel('cut')})"
+				disabled={!map.active?.selection}
+				onclick={mapCommands.cut}><Icon name="cut" /></button
+			>
+			<button
+				class="t-icon-btn"
+				title="Copy ({keyLabel('copy')})"
+				disabled={!map.active?.selection}
+				onclick={mapCommands.copy}><Icon name="copy" /></button
+			>
+			<button
+				class="t-icon-btn"
+				title="Paste ({keyLabel('paste')})"
+				disabled={!map.active}
+				onclick={mapCommands.startPaste}><Icon name="paste" /></button
+			>
+			<span class="t-vsep"></span>
+			<button
+				class="t-icon-btn"
+				class:on={panels.palette}
+				title="Palette panel ({keyLabel('togglePalette')})"
+				aria-pressed={panels.palette}
+				onclick={() => (panels.palette = !panels.palette)}><Icon name="panelLeft" /></button
+			>
+			<button
+				class="t-icon-btn"
+				class:on={panels.inspector}
+				title="Inspector panel ({keyLabel('toggleInspector')})"
+				aria-pressed={panels.inspector}
+				onclick={() => (panels.inspector = !panels.inspector)}><Icon name="panelRight" /></button
 			>
 			<span class="t-vsep"></span>
 			<button
@@ -496,6 +532,16 @@
 		align-items: center;
 		gap: 2px;
 		margin-left: 14px;
+		/* On small screens the toolbar gives way first, so the menus and window buttons stay reachable. */
+		min-width: 0;
+		overflow: hidden;
+	}
+	.menu,
+	.modes,
+	.zoom-ctl,
+	.theme-switch,
+	.winctl {
+		flex: none;
 	}
 	.market {
 		display: flex;

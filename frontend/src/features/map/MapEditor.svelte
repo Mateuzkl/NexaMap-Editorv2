@@ -5,6 +5,8 @@
 	import { mapCommands, spriteSize } from "../../lib/map/view/commands";
 	import { loadMapData, map } from "../../lib/map/state.svelte";
 	import { collab } from "../../lib/map/collab.svelte";
+	import { panels } from "../../lib/map/view/layout.svelte";
+	import { keyLabel } from "../../lib/map/view/keys";
 	import Icon from "../../lib/ui/Icon.svelte";
 	import MiniWindow from "../../lib/ui/MiniWindow.svelte";
 	import Splitter from "../../lib/ui/Splitter.svelte";
@@ -54,8 +56,17 @@
 		};
 	}
 
+	// Side panels can be hidden (Window menu, Ctrl+1 / Ctrl+2, F11) to give the map the whole width.
+	const showLeft = $derived(panels.palette);
+	const showRight = $derived(map.maps.length > 0 && panels.inspector);
+	const columns = $derived(
+		[showLeft ? "var(--left-w) auto" : "", "minmax(400px, 1fr)", showRight ? "auto var(--right-w)" : ""]
+			.filter(Boolean)
+			.join(" "),
+	);
+
 	function resizeSide(side: "left" | "right", dx: number) {
-		const other = side === "left" ? (map.maps.length ? sides.right : 0) : sides.left;
+		const other = side === "left" ? (showRight ? sides.right : 0) : showLeft ? sides.left : 0;
 		const max = Math.max(SIDE_MIN[side], (layout?.clientWidth ?? 1600) - other - CENTER_MIN - 20);
 		const next = side === "left" ? sides[side] + dx : sides[side] - dx;
 		sides[side] = Math.round(Math.max(SIDE_MIN[side], Math.min(max, next)));
@@ -77,41 +88,48 @@
 
 <main
 	class="maplayout"
-	class:nomap={!map.maps.length}
 	bind:this={layout}
-	style="--left-w:{sides.left}px;--right-w:{sides.right}px"
+	style="--left-w:{sides.left}px;--right-w:{sides.right}px;grid-template-columns:{columns}"
 >
-	<div class="left">
-		<MiniWindow title={map.side === "library" ? "Draw with" : "On this map"} class="side">
-			{#snippet actions()}
-				<button
-					class="t-icon-btn"
-					title="Server data: items.otb of the client, items.xml, brush import"
-					onclick={() => (map.dialog = "data")}><Icon name="tools" /></button
-				>
-			{/snippet}
-			<div class="t-tabs sidetabs" role="tablist">
-				<button
-					class="t-tab"
-					role="tab"
-					class:on={map.side === "library"}
-					aria-selected={map.side === "library"}
-					title="Brushes, items and creatures to draw with"
-					onclick={() => (map.side = "library")}>Library</button
-				>
-				<button
-					class="t-tab"
-					role="tab"
-					class:on={map.side === "world"}
-					aria-selected={map.side === "world"}
-					title="Towns, houses, waypoints and areas of the map"
-					onclick={() => (map.side = "world")}>World</button
-				>
-			</div>
-			{#if map.side === "library"}<Library />{:else}<World />{/if}
-		</MiniWindow>
-	</div>
-	<Splitter vertical ondrag={(dx) => resizeSide("left", dx)} onend={saveSides} />
+	{#if showLeft}
+		<div class="left">
+			<MiniWindow title={map.side === "library" ? "Draw with" : "On this map"} class="side">
+				{#snippet actions()}
+					<button
+						class="t-icon-btn"
+						title="Server data: items.otb of the client, items.xml, brush import"
+						onclick={() => (map.dialog = "data")}><Icon name="tools" /></button
+					>
+					<button
+						class="t-icon-btn"
+						title="Hide the palette panel ({keyLabel('togglePalette')}) · Window menu shows it again"
+						aria-label="Hide the palette panel"
+						onclick={() => (panels.palette = false)}><Icon name="close" /></button
+					>
+				{/snippet}
+				<div class="t-tabs sidetabs" role="tablist">
+					<button
+						class="t-tab"
+						role="tab"
+						class:on={map.side === "library"}
+						aria-selected={map.side === "library"}
+						title="Brushes, items and creatures to draw with"
+						onclick={() => (map.side = "library")}>Library</button
+					>
+					<button
+						class="t-tab"
+						role="tab"
+						class:on={map.side === "world"}
+						aria-selected={map.side === "world"}
+						title="Towns, houses, waypoints and areas of the map"
+						onclick={() => (map.side = "world")}>World</button
+					>
+				</div>
+				{#if map.side === "library"}<Library />{:else}<World />{/if}
+			</MiniWindow>
+		</div>
+		<Splitter vertical ondrag={(dx) => resizeSide("left", dx)} onend={saveSides} />
+	{/if}
 	<div class="center">
 		<section class="mapwin" class:t-window={!map.maps.length} class:open={map.maps.length > 0}>
 			{#if !map.maps.length}<div class="t-window-title">Map</div>{/if}
@@ -243,11 +261,11 @@
 			{#if map.busy}<div class="busy">{map.busy}…</div>{/if}
 		</section>
 	</div>
-	{#if map.maps.length}
+	{#if showRight}
 		<Splitter vertical ondrag={(dx) => resizeSide("right", dx)} onend={saveSides} />
 		<div class="right">
 			{#if collab.active}<SessionPanel />{/if}
-			<Minimap />
+			{#if panels.minimap}<Minimap />{/if}
 			{#if map.findOpen}<FindPanel />{/if}
 			<Inspector />
 		</div>
@@ -263,11 +281,8 @@
 		flex: 1;
 		min-height: 0;
 		display: grid;
-		grid-template-columns: var(--left-w) auto minmax(400px, 1fr) auto var(--right-w);
+		/* grid-template-columns is set inline: the side panels can be hidden. */
 		padding: 4px;
-	}
-	.maplayout.nomap {
-		grid-template-columns: var(--left-w) auto minmax(400px, 1fr);
 	}
 	.left,
 	.right,

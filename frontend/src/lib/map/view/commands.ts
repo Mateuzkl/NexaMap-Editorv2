@@ -17,6 +17,7 @@ import { tileToWorld, worldToTile } from "./coords";
 import { whenRendered } from "../render/rendered";
 import { CollabService, collab } from "../collab.svelte";
 import { panTiles, startPosition, stepZoom, zoomAround } from "./camera";
+import { panels, pushPosition } from "./layout.svelte";
 import {
 	applyChange,
 	edit,
@@ -78,10 +79,34 @@ function trackProgress(name: string, title?: string, cancel?: () => void): () =>
 	});
 }
 
+/** The tile at the center of a map's camera, or null before the map was shown. */
+export function cameraTile(id = map.activeId): Position | null {
+	const camera = id === null ? undefined : map.cams[id];
+	if (!camera) return null;
+	const tile = worldToTile(camera.x, camera.y, camera.floor, spriteSize());
+	return { x: clamp(tile.x, 0, 65535), y: clamp(tile.y, 0, 65535), z: camera.floor };
+}
+
 export function goTo(position: Position, id = map.activeId): void {
 	if (id === null) return;
+	const from = cameraTile(id);
+	if (from && (from.x !== position.x || from.y !== position.y || from.z !== position.z)) {
+		map.posHistory = { ...map.posHistory, [id]: pushPosition(map.posHistory[id] ?? [], from) };
+	}
 	const center = tileToWorld(position, spriteSize());
 	setCam(id, { x: center.x, y: center.y, floor: position.z, zoom: map.cams[id]?.zoom ?? 1 });
+}
+
+/** Jumps back to where the camera was before the last jump (does not record itself). */
+export function goBack(id = map.activeId): boolean {
+	if (id === null) return false;
+	const history = map.posHistory[id] ?? [];
+	const back = history[history.length - 1];
+	if (!back) return false;
+	map.posHistory = { ...map.posHistory, [id]: history.slice(0, -1) };
+	const center = tileToWorld(back, spriteSize());
+	setCam(id, { x: center.x, y: center.y, floor: back.z, zoom: map.cams[id]?.zoom ?? 1 });
+	return true;
 }
 
 export const mapCommands = {
@@ -328,6 +353,10 @@ export const mapCommands = {
 		}
 		await MapService.CloseMap(closing.id);
 		map.maps = map.maps.filter((open) => open.id !== closing.id);
+		if (map.posHistory[closing.id]) {
+			const { [closing.id]: _dropped, ...rest } = map.posHistory;
+			map.posHistory = rest;
+		}
 		if (map.activeId === closing.id) map.activeId = map.maps[0]?.id ?? null;
 		map.inspect = null;
 		map.tile = null;
@@ -503,6 +532,8 @@ export const mapCommands = {
 		if (map.activeId === null) return;
 		map.findPreset = preset;
 		map.findOpen = true;
+		// Results show in the right panel.
+		panels.inspector = true;
 	},
 
 	async saveTerrainAsBrush() {
@@ -545,6 +576,36 @@ export const mapCommands = {
 
 	commandPalette(text = "") {
 		map.command = text;
+	},
+
+	/** Shows a tab of the brush palette (RME: Window › Palette), opening the panel if hidden. */
+	showPalette(tab: "terrain" | "decor" | "items" | "creatures") {
+		panels.palette = true;
+		map.side = "library";
+		map.paletteTab = tab;
+	},
+
+	/** Shows the World panel: towns, houses, waypoints, zones and area flags. */
+	showWorld() {
+		panels.palette = true;
+		map.side = "world";
+	},
+
+	/** Map › Properties and statistics, shown in the inspector. */
+	mapProperties() {
+		if (map.activeId === null) return;
+		panels.inspector = true;
+		map.side = "world";
+		map.focus = { kind: "map" };
+	},
+
+	previousPosition() {
+		if (!goBack()) toast("No previous position on this map yet.");
+	},
+
+	/** Paints a tile flag (protection zone, no PvP...), like RME's zone toolbar. */
+	flagBrush(flag: number, label: string) {
+		selectBrush({ kind: "flag", flag, label });
 	},
 
 	async exportImage() {

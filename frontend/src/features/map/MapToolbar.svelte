@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { goTo, mapCommands, spriteSize } from "../../lib/map/view/commands";
 	import { worldToTile } from "../../lib/map/view/coords";
+	import { TILE_FLAGS } from "../../lib/map/data/api";
 	import { keyLabel } from "../../lib/map/view/keys";
 	import { creatureOutfit, map, selectBrush, type BrushSel } from "../../lib/map/state.svelte";
 	import Icon from "../../lib/ui/Icon.svelte";
@@ -61,7 +62,24 @@
 		optionalBorder: "#a87",
 		eraser: "#ddd",
 	};
-	const FLAG_COLORS: Record<number, string> = { 1: "#4c4", 4: "#cc4", 8: "#c44", 16: "#c4c" };
+	const FLAG_COLORS: Record<number, string> = {
+		[TILE_FLAGS.pz]: "#4c4",
+		[TILE_FLAGS.noPvp]: "#cc4",
+		[TILE_FLAGS.noLogout]: "#c44",
+		[TILE_FLAGS.pvpZone]: "#c4c",
+	};
+	// One-click area tools, like the zone buttons of RME's brush toolbar.
+	const ZONES: { flag: number; short: string; label: string; title: string }[] = [
+		{ flag: TILE_FLAGS.pz, short: "PZ", label: "Protection zone", title: "Protection zone: no fights" },
+		{ flag: TILE_FLAGS.noPvp, short: "NoPvP", label: "No PvP", title: "No PvP: players cannot attack each other" },
+		{
+			flag: TILE_FLAGS.noLogout,
+			short: "NoLog",
+			label: "No logout",
+			title: "No logout: players cannot log out here",
+		},
+		{ flag: TILE_FLAGS.pvpZone, short: "PvP", label: "PvP arena", title: "PvP arena: fights without penalties" },
+	];
 	const swatch = $derived(
 		brush && !brush.look && !brush.item
 			? (brush.kind === "flag" ? FLAG_COLORS[brush.flag ?? 0] : SWATCHES[brush.kind]) || "#888"
@@ -173,6 +191,18 @@
 			onclick={() => (map.pick = { label: SUGGEST_PICK, done: (position) => (map.suggest = position) })}
 			>Suggest</button
 		>
+	</div>
+	<span class="t-vsep"></span>
+	<div class="grp zones" role="group" aria-label="Area tools">
+		{#each ZONES as zone (zone.flag)}
+			<button
+				class="zone"
+				class:on={map.tool === "brush" && brush?.kind === "flag" && brush.flag === zone.flag}
+				style="--zone:{FLAG_COLORS[zone.flag]}"
+				title="{zone.title} · paint it on tiles, Ctrl+click removes it"
+				onclick={() => mapCommands.flagBrush(zone.flag, zone.label)}>{zone.short}</button
+			>
+		{/each}
 	</div>
 	<span class="t-vsep"></span>
 	<div class="grp brush" title={brush ? brush.label : "No brush"}>
@@ -375,8 +405,32 @@
 		gap: 6px;
 		padding: 3px 4px;
 		flex: none;
-		flex-wrap: nowrap;
-		overflow: hidden;
+		/* Narrow windows get a second row, like docked toolbars, instead of hiding tools. */
+		flex-wrap: wrap;
+		row-gap: 3px;
+	}
+	.zone {
+		font: inherit;
+		font-size: 11px;
+		font-weight: 600;
+		height: 20px;
+		padding: 0 5px;
+		color: var(--text);
+		background: rgba(0, 0, 0, 0.3);
+		border: 1px solid #222;
+		border-left: 3px solid var(--zone);
+		cursor: pointer;
+		text-shadow: 1px 1px 0 #000;
+	}
+	.zone:hover {
+		color: var(--text-bright);
+		border-color: #555;
+		border-left-color: var(--zone);
+	}
+	.zone.on {
+		color: #fff;
+		background: color-mix(in srgb, var(--zone) 35%, transparent);
+		border-color: var(--zone);
 	}
 	.grp {
 		display: flex;
