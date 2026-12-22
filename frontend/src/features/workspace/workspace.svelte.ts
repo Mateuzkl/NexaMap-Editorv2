@@ -367,8 +367,14 @@ class WorkspaceStore {
 			const server = this.inspection?.server;
 			if (server && server.state === ResourceState.ResourceFound) {
 				const xmlPath = server.itemsXml.state === ResourceState.ResourceFound ? server.itemsXml.path : "";
-				const serverDir = server.serverDir || server.root;
-				const existingMaterials = map.data?.config.materialsPath ?? "";
+				const existing = (await MapService.Status().catch(() => null))?.data?.config;
+				const existingMaterials = existing?.materialsPath ?? "";
+				// A folder without creatures does not replace one chosen for its creatures.
+				const hasCreatures = [server.monsters, server.npcs].some(
+					(creatures) => creatures.state === ResourceState.ResourceFound,
+				);
+				const found = server.serverDir || server.root;
+				const serverDir = hasCreatures ? found : existing?.serverDir || found;
 				if (xmlPath || serverDir) {
 					try {
 						await MapService.SetData({

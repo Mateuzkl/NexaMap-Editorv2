@@ -1,6 +1,8 @@
 package app
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -52,5 +54,42 @@ func TestCreatureWarnings(t *testing.T) {
 	warnings := data.creatureWarnings(gameMap)
 	if len(warnings) != 1 || !strings.HasPrefix(warnings[0], "6 creatures") || !strings.Contains(warnings[0], "(Zz A, Zz B, Zz C, Zz D, Zz E, ...)") || strings.Contains(warnings[0], "Zz F") {
 		t.Fatalf("warnings = %q", warnings)
+	}
+}
+
+func TestCreaturesOfAnotherServerFolder(t *testing.T) {
+	ms, _ := mapTestService(t)
+	items, server := t.TempDir(), t.TempDir()
+	if err := os.WriteFile(filepath.Join(server, "Trader.xml"), []byte(`<npc name="Trader"><look type="128"/></npc>`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := ms.store.SetProfile("other client", MapDataConfig{ServerDir: server}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ms.SetData(MapDataConfig{ServerDir: items}); err != nil {
+		t.Fatal(err)
+	}
+	if err := ms.withData(func(data *mapData) error {
+		if outfit, _ := data.outfit("trader"); outfit.LookType != 128 {
+			t.Errorf("outfit = %+v, want the one of the other server folder", outfit)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// A folder with creatures of its own is used alone.
+	if err := os.WriteFile(filepath.Join(items, "Guard.xml"), []byte(`<npc name="Guard"><look type="131"/></npc>`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ms.Reload(); err != nil {
+		t.Fatal(err)
+	}
+	if err := ms.withData(func(data *mapData) error {
+		if len(data.scanned) != 1 || data.scanned[0].Name != "Guard" {
+			t.Errorf("scanned = %+v, want only Guard", data.scanned)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
 	}
 }

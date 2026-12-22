@@ -26,6 +26,7 @@ package app
 import (
 	"errors"
 	"fmt"
+	"log"
 	"maps"
 	"os"
 	"path/filepath"
@@ -136,6 +137,26 @@ func (ms *MapService) dataFor(opened *openMap) (*mapData, error) {
 	return ms.dataOf(opened.editor.Items.Mode)
 }
 
+// creaturesOfOtherServers returns the creatures of the server folder of
+// another client, the one that has the most: a map folder with only the items
+// of a server tells nothing about its creatures.
+func (ms *MapService) creaturesOfOtherServers(own string) []*materials.CreatureType {
+	var best []*materials.CreatureType
+	var from string
+	for _, dir := range ms.store.serverDirs() {
+		if own != "" && fsutil.SamePath(dir, own) {
+			continue
+		}
+		if creatures, err := materials.ScanCreatures(dir); err == nil && len(creatures) > len(best) {
+			best, from = creatures, dir
+		}
+	}
+	if from != "" {
+		log.Printf("no creatures in the server folder %q: using the %d of %s", own, len(best), from)
+	}
+	return best
+}
+
 func (ms *MapService) loadData(proj *project.Project, mode otitems.Mode) (*mapData, error) {
 	client := clientKey(proj)
 	config, _ := ms.store.Profile(client)
@@ -164,6 +185,9 @@ func (ms *MapService) loadData(proj *project.Project, mode otitems.Mode) (*mapDa
 		if creatures, err := materials.ScanCreatures(dir); err == nil {
 			data.scanned = creatures
 		}
+	}
+	if len(data.scanned) == 0 {
+		data.scanned = ms.creaturesOfOtherServers(data.config.ServerDir)
 	}
 	data.index()
 	return data, nil
