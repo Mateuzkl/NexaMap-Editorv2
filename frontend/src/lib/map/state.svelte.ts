@@ -348,6 +348,14 @@ export async function loadMapData(force = false, activate = true): Promise<void>
 		map.recent = status.recent ?? [];
 		setEditorPrefs(status);
 		map.maps = status.maps ?? [];
+		// Maps the backend no longer has (closed elsewhere) leave nothing behind.
+		const openIds = new Set(map.maps.map((info) => info.id));
+		for (const id of new Set([
+			...Object.keys(map.cams),
+			...Object.keys(map.loadWarnings),
+			...Object.keys(map.posHistory),
+		]).values())
+			if (!openIds.has(Number(id))) forgetMap(Number(id));
 		if (map.activeId === null || !map.maps.some((open) => open.id === map.activeId))
 			map.activeId = map.maps[0]?.id ?? null;
 		const id = map.activeId;
@@ -413,6 +421,25 @@ export function warningCount(list: string[] | undefined): number {
 	let count = 0;
 	for (const warning of list ?? []) count += Number(warning.match(/^(\d+) more not listed: /)?.[1] ?? 1);
 	return count;
+}
+
+/** Drops a closed map and everything kept per map (camera, load warnings, position history). */
+export function forgetMap(id: number): void {
+	map.maps = map.maps.filter((open) => open.id !== id);
+	const without = <T>(record: Record<number, T>): Record<number, T> => {
+		if (!(id in record)) return record;
+		const { [id]: _dropped, ...rest } = record;
+		return rest;
+	};
+	map.loadWarnings = without(map.loadWarnings);
+	map.posHistory = without(map.posHistory);
+	if (id in map.cams) delete map.cams[id];
+	if (map.activeId === id) {
+		map.activeId = map.maps[0]?.id ?? null;
+		map.inspect = null;
+		map.tile = null;
+		map.focus = null;
+	}
 }
 
 export function setCam(id: number, change: Partial<Camera>): void {

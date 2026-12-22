@@ -21,6 +21,7 @@ import { panels, pushPosition } from "./layout.svelte";
 import {
 	applyChange,
 	edit,
+	forgetMap,
 	loadMapData,
 	map,
 	refreshTile,
@@ -87,9 +88,14 @@ export function cameraTile(id = map.activeId): Position | null {
 	return { x: clamp(tile.x, 0, 65535), y: clamp(tile.y, 0, 65535), z: camera.floor };
 }
 
-export function goTo(position: Position, id = map.activeId): void {
+/**
+ * Centers a map's camera on a position. `record` keeps where the camera was
+ * for Navigate › Previous position; continuous moves (a minimap drag) pass
+ * false after their first step so they count as one jump.
+ */
+export function goTo(position: Position, id = map.activeId, record = true): void {
 	if (id === null) return;
-	const from = cameraTile(id);
+	const from = record ? cameraTile(id) : null;
 	if (from && (from.x !== position.x || from.y !== position.y || from.z !== position.z)) {
 		map.posHistory = { ...map.posHistory, [id]: pushPosition(map.posHistory[id] ?? [], from) };
 	}
@@ -352,12 +358,7 @@ export const mapCommands = {
 			if (choice === "ok" && !(await mapCommands.saveMap(closing.id))) return;
 		}
 		await MapService.CloseMap(closing.id);
-		map.maps = map.maps.filter((open) => open.id !== closing.id);
-		if (map.posHistory[closing.id]) {
-			const { [closing.id]: _dropped, ...rest } = map.posHistory;
-			map.posHistory = rest;
-		}
-		if (map.activeId === closing.id) map.activeId = map.maps[0]?.id ?? null;
+		forgetMap(closing.id);
 		map.inspect = null;
 		map.tile = null;
 		map.focus = null;

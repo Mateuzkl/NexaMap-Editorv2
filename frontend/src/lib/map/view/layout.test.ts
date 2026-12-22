@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { flattenMenuItems, type MenuItem } from "../../menu.svelte";
 import type { MapInfo } from "../data/api";
-import { map } from "../state.svelte";
+import { forgetMap, map } from "../state.svelte";
 import { goBack, goTo } from "./commands";
 import { KEY_ACTIONS } from "./keys";
 import { loadPanels, panels, POSITION_HISTORY_MAX, pushPosition, toggleMapFocus, toggleMinimap } from "./layout.svelte";
@@ -63,6 +63,38 @@ describe("previous position", () => {
 			expect(map.floor).toBe(7);
 			expect(map.posHistory[7]).toEqual([]);
 			expect(goBack()).toBe(false);
+
+			// A minimap drag: the press is one jump, the drag steps are not.
+			goTo({ x: 300, y: 300, z: 7 });
+			for (let x = 301; x < 340; x++) goTo({ x, y: 300, z: 7 }, 7, false);
+			expect(map.posHistory[7]).toEqual([{ x: 100, y: 100, z: 7 }]);
+		} finally {
+			Object.assign(map, previous);
+		}
+	});
+});
+
+describe("forgetMap", () => {
+	it("drops the camera, load warnings and position history of a closed map", () => {
+		const previous = {
+			maps: map.maps,
+			activeId: map.activeId,
+			cams: map.cams,
+			posHistory: map.posHistory,
+			loadWarnings: map.loadWarnings,
+		};
+		try {
+			map.maps = [{ id: 1 } as MapInfo, { id: 2 } as MapInfo];
+			map.activeId = 1;
+			map.cams = { 1: { x: 0, y: 0, floor: 7, zoom: 1 }, 2: { x: 0, y: 0, floor: 7, zoom: 1 } };
+			map.loadWarnings = { 1: ["a", "b"], 2: ["c"] };
+			map.posHistory = { 1: [{ x: 1, y: 1, z: 7 }] };
+			forgetMap(1);
+			expect(map.maps.map((info) => info.id)).toEqual([2]);
+			expect(map.activeId).toBe(2);
+			expect(Object.keys(map.cams)).toEqual(["2"]);
+			expect(Object.keys(map.loadWarnings)).toEqual(["2"]);
+			expect(map.posHistory).toEqual({});
 		} finally {
 			Object.assign(map, previous);
 		}
