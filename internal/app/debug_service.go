@@ -40,7 +40,6 @@ type DebugService struct {
 	nextID  int64
 	entries []DebugLogEntry
 	logFile *os.File
-	logPath string
 	emit    func(name string, data any)
 }
 
@@ -79,7 +78,6 @@ func (ds *DebugService) SetLogFile(enabled bool) error {
 		return err
 	}
 	ds.logFile = f
-	ds.logPath = path
 	return nil
 }
 

@@ -73,7 +73,6 @@ class WorkspaceStore {
 
 	readonly clientFiles = $derived(this.inspection?.client.files ?? null);
 	readonly clientState = $derived(this.inspection?.client.state ?? ResourceState.ResourceNotConfigured);
-	readonly serverState = $derived(this.inspection?.server.state ?? ResourceState.ResourceNotConfigured);
 	readonly isAmbiguousClient = $derived(!!this.inspection?.client.ambiguous);
 
 	readonly detectedOtbPath = $derived(this.inspection?.server.itemsOtb.path ?? "");

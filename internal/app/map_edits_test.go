@@ -134,7 +134,7 @@ func TestMapServiceSelectionAndClipboard(t *testing.T) {
 	if selected := mustChange(t)(ms.SelectRect(id, rect, mapedit.FloorsCurrent, false, false, false)); selected.Count != 2 {
 		t.Fatalf("select rect = %d", selected.Count)
 	}
-	if copied, err := ms.Copy(id); err != nil || copied != 2 || ms.Clipboard() == nil {
+	if copied, err := ms.Copy(id); err != nil || copied != 2 || ms.clipboard == nil {
 		t.Fatalf("copy = %d, %v", copied, err)
 	}
 	mustChange(t)(ms.Paste(id, otmap.Position{X: 20, Y: 20, Z: 7}))

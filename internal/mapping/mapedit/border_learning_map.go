@@ -399,10 +399,9 @@ func (e *Editor) LearnBordersFromMap(onlyMissing bool) *WholeMapBorderReport {
 		align string // "outer" or "inner"
 	}
 	type itemVote struct {
-		edges   [12]int
-		total   int
-		strict  bool
-		matches int
+		edges  [12]int
+		total  int
+		strict bool
 	}
 	type famAcc struct {
 		contacts int

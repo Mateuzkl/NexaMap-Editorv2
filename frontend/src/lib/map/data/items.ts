@@ -16,7 +16,7 @@ export const ITEM_KIND = {
 	rune: 11,
 } as const;
 
-export const MAX_UINT32_ITEM_ID = 4294967295;
+const MAX_UINT32_ITEM_ID = 4294967295;
 const DENSE_ITEM_LIMIT = 262144;
 
 interface SparseItemEntry {

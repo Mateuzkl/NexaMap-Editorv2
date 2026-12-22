@@ -116,10 +116,6 @@ type newMapArgs struct {
 	SeparateSpawns bool `json:"separateSpawns,omitempty" jsonschema:"keep monsters and NPCs in separate files (servers on client ids)"`
 }
 
-type pathArgs struct {
-	Path string `json:"path" jsonschema:"file path"`
-}
-
 type saveMapArgs struct {
 	MapArg
 	Path string `json:"path,omitempty" jsonschema:"where to save; the extension picks the format: .otbm (houses, spawns and zones are written next to it) or .otmap (sector files go to the sectors folder next to it). Empty: the map's own file"`

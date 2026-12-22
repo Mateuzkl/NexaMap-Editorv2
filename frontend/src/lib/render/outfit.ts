@@ -98,8 +98,8 @@ export interface OutfitColors {
 export const DEFAULT_COLORS: OutfitColors = { head: 78, body: 69, legs: 58, feet: 76 };
 
 /** The addon mask is one byte. */
-export const MAX_ADDONS = 8;
-export const ALL_ADDONS = (1 << MAX_ADDONS) - 1;
+const MAX_ADDONS = 8;
+const ALL_ADDONS = (1 << MAX_ADDONS) - 1;
 
 /** Pattern row 0 is the base outfit, every further row one addon. */
 export function addonCount(patternY: number): number {

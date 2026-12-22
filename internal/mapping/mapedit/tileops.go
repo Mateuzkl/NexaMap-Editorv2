@@ -56,11 +56,6 @@ func (e *Editor) addItem(tile *otmap.Tile, item otmap.Item) {
 	tile.Items = slices.Insert(tile.Items, i, item)
 }
 
-// addBorderItem puts a border item at the bottom of the stack.
-func addBorderItem(tile *otmap.Tile, id uint16) {
-	tile.Items = slices.Insert(tile.Items, 0, otmap.Item{ID: uint32(id)})
-}
-
 func (e *Editor) cleanBorders(tile *otmap.Tile) {
 	borderCount := 0
 	for borderCount < len(tile.Items) && e.Brushes.isBorder(tile.Items[borderCount].ID) {
@@ -123,10 +118,6 @@ func (e *Editor) hasWall(tile *otmap.Tile) bool {
 	}
 	return false
 }
-
-func (e *Editor) hasCarpet(tile *otmap.Tile) bool { return e.hasJoined(tile, &carpetKind) }
-
-func (e *Editor) hasTable(tile *otmap.Tile) bool { return e.hasJoined(tile, &tableKind) }
 
 // posAt is a shorthand for building positions from ints (callers check range).
 func posAt(x, y, z int) otmap.Position {

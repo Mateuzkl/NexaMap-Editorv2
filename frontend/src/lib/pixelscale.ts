@@ -66,10 +66,6 @@ function currentZoom(): number {
 	return zoomFor(systemScale, current, fittingScale(screenArea, MIN_LAYOUT)) * (userScalePercent / 100);
 }
 
-export function getUserScale(): number {
-	return userScalePercent;
-}
-
 export async function setUserScale(percent: number): Promise<void> {
 	const clamped = Math.round(Math.max(80, Math.min(160, percent || 100)));
 	if (clamped === userScalePercent) return;
@@ -102,7 +98,7 @@ export function splitZoom(zoom: number): { webview: number; css: number } {
 
 /** Smallest layout (CSS pixels) where every panel still fits; App.svelte
  * updates the width when the object list width changes. */
-export const MIN_LAYOUT = { width: 880, height: 600 };
+const MIN_LAYOUT = { width: 880, height: 600 };
 
 export function setMinLayoutWidth(width: number): void {
 	if (width === MIN_LAYOUT.width) return;
