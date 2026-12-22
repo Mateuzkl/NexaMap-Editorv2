@@ -194,6 +194,10 @@
 		if (!mapEdit || !mapEditCount || invalidMapEditId !== undefined) return;
 		const { index, edges } = mapEdit;
 		mapBorders[index] = { ...mapBorders[index], edges: { ...edges }, assignedCount: mapEditCount };
+		if (mapEditCount < minEdges) {
+			if (selectedMapIdx.has(index)) toggleMapBorder(index);
+			toast(`Edited border hidden by the ${minEdges}+ filter. Lower Min edges to see it and select it again.`);
+		}
 		void closeMapEdit();
 	}
 

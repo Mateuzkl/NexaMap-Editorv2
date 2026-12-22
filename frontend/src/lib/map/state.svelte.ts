@@ -213,6 +213,9 @@ class MapState {
 
 	readonly active = $derived<MapInfo | null>(this.maps.find((open) => open.id === this.activeId) ?? null);
 
+	// Empty drags can still be cleared even when the area generator hides the box.
+	readonly canDeselect = $derived(!!(this.active?.selection || this.active?.selectionBox));
+
 	readonly roomBox = $derived.by(() => {
 		const box = this.active?.selectionBox;
 		if (!box || box.from.z !== this.floor) return null;

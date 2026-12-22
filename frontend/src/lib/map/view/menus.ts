@@ -107,7 +107,7 @@ export function mapMenus(): { label: string; items: MenuEntry[] }[] {
 					label: "Deselect",
 					keys: "Esc",
 					action: mapCommands.clearSelection,
-					disabled: () => noSelection() && !map.roomBox,
+					disabled: () => !map.canDeselect,
 				},
 				"-",
 				{
@@ -183,7 +183,7 @@ export function mapMenus(): { label: string; items: MenuEntry[] }[] {
 					label: "Deselect",
 					keys: "Esc",
 					action: mapCommands.clearSelection,
-					disabled: () => noSelection() && !map.roomBox,
+					disabled: () => !map.canDeselect,
 				},
 				"-",
 				generateArea,

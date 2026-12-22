@@ -1,8 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { flattenMenuItems, type MenuEntry, type MenuItem } from "../../menu.svelte";
-import type { TileInfo, TileItem } from "../data/api";
+import type { MapInfo, TileInfo, TileItem } from "../data/api";
 import { TileFlags, type TileData } from "../data/chunks";
 import { DEFAULT_SELECTION, map, toggleFavoriteBrush } from "../state.svelte";
+import { mapCommands } from "./commands";
+import { mapShortcut } from "./keys";
 import { mapContextMenu, mapMenus, tilePicks } from "./menus";
 
 const item = (id: number, name: string, brush = "", brushKind = "", topOrder = 0) =>
@@ -94,6 +96,42 @@ describe("mapContextMenu", () => {
 		expect(map.favorites).toHaveLength(1);
 		map.favorites = [];
 		map.dialog = null;
+	});
+});
+
+describe("Deselect", () => {
+	it.each([
+		{ size: 3, floor: 7 },
+		{ size: 129, floor: 7 },
+		{ size: 8, floor: 6 },
+	])("clears an empty $size × $size marquee on floor $floor even when hidden", ({ size, floor }) => {
+		const previous = { maps: map.maps, activeId: map.activeId };
+		const clear = vi.spyOn(mapCommands, "clearSelection").mockResolvedValue(null);
+		try {
+			const selectionBox = { from: { x: 1, y: 1, z: floor }, to: { x: size, y: size, z: floor } };
+			map.activeId = 42;
+			map.maps = [{ id: 42, selection: 0, selectionBox } as MapInfo];
+			expect(map.roomBox).toBeNull();
+			const menus = mapMenus();
+			const enabled = () => flattenMenuItems(menus).filter((entry) => entry.label === "Deselect");
+			expect(enabled().map((entry) => entry.detail)).toEqual(["Edit", "Selection"]);
+			expect(flattenMenuItems(menus).some((entry) => entry.label === "Copy")).toBe(false);
+
+			const esc = {
+				key: "Escape",
+				target: { closest: () => null },
+				preventDefault: vi.fn(),
+			} as unknown as KeyboardEvent;
+			expect(mapShortcut(esc)).toBe(true);
+			expect(clear).toHaveBeenCalledOnce();
+
+			map.maps = [{ ...map.maps[0], selectionBox: null }];
+			expect(enabled()).toHaveLength(0);
+			expect(mapShortcut(esc)).toBe(false);
+		} finally {
+			clear.mockRestore();
+			Object.assign(map, previous);
+		}
 	});
 });
 
