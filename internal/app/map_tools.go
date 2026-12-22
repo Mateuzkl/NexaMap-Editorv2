@@ -28,6 +28,9 @@ var mapTools = map[string]mapTool{
 	"removeDuplicates":   {run: (*mapedit.Editor).RemoveDuplicates},
 	"removeUnreachable":  {run: func(editor *mapedit.Editor, _ bool) int { return editor.RemoveUnreachable() }},
 	"removeEmptySpawns":  {run: func(editor *mapedit.Editor, _ bool) int { return editor.RemoveEmptySpawns() }},
+	"clearActionIds":     {run: (*mapedit.Editor).ClearActionIDs},
+	"clearUniqueIds":     {run: (*mapedit.Editor).ClearUniqueIDs},
+	"removeMonsters":     {run: (*mapedit.Editor).RemoveMonsters},
 	"clearInvalidHouses": {run: func(editor *mapedit.Editor, _ bool) int { return editor.ClearInvalidHouses() }},
 	"clearModified": {
 		run:       func(editor *mapedit.Editor, _ bool) int { editor.ClearModified(); return 0 },
@@ -38,7 +41,8 @@ var mapTools = map[string]mapTool{
 // Tool runs a map tool: "borderizeSelection", "borderizeMap",
 // "randomizeSelection", "randomizeMap", "removeCorpses", "removeInvalid",
 // "removeUnreachable", "removeEmptySpawns", "clearInvalidHouses",
-// "clearModified". inSelection limits item tools to the selection. Tools
+// "clearModified", "clearActionIds", "clearUniqueIds", "removeMonsters".
+// inSelection limits item tools to the selection. Tools
 // that go through the whole map send EventMapProgress.
 func (ms *MapService) Tool(id int, name string, inSelection bool) (MapChange, error) {
 	tool, ok := mapTools[name]

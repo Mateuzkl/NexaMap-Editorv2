@@ -48,6 +48,25 @@
 			all: "removeDuplicates",
 		},
 		{
+			label: "Remove monsters",
+			hint: "Monsters standing on the tiles; NPCs and spawn areas stay.",
+			selection: "removeMonsters",
+			all: "removeMonsters",
+			confirm: "Remove every monster from the map? (Ctrl+Z undoes it.)",
+		},
+		{
+			label: "Clear action ids",
+			hint: "Removes the action id of items, containers included.",
+			selection: "clearActionIds",
+			all: "clearActionIds",
+		},
+		{
+			label: "Clear unique ids",
+			hint: "Removes the unique id of items, containers included.",
+			selection: "clearUniqueIds",
+			all: "clearUniqueIds",
+		},
+		{
 			label: "Remove empty spawns",
 			hint: "Spawn areas with no creature in them.",
 			selection: null,
@@ -74,6 +93,16 @@
 		},
 	];
 
+	// Tools that take the selection as an argument (the others have their own *Selection name).
+	const SELECTION_ARG_TOOLS = new Set([
+		"removeInvalid",
+		"removeCorpses",
+		"removeDuplicates",
+		"removeMonsters",
+		"clearActionIds",
+		"clearUniqueIds",
+	]);
+
 	const hasSelection = $derived((map.active?.selection ?? 0) > 0);
 	let onSelection = $state((map.active?.selection ?? 0) > 0);
 
@@ -81,11 +110,7 @@
 		const useSelection = onSelection && hasSelection && tool.selection !== null;
 		if (tool.confirm && !(await ask({ title: tool.label, message: tool.confirm, ok: "Continue" }))) return;
 		const name = useSelection ? tool.selection! : tool.all;
-		await mapCommands.tool(
-			name,
-			useSelection && (name === "removeInvalid" || name === "removeCorpses" || name === "removeDuplicates"),
-			tool.label,
-		);
+		await mapCommands.tool(name, useSelection && SELECTION_ARG_TOOLS.has(name), tool.label);
 	}
 
 	let spawnSeconds = $state(map.settings?.defaultSpawnTime ?? 60);

@@ -36,6 +36,11 @@ const generateArea: MenuEntry = {
 	disabled: noMap,
 };
 
+/** A position as the Lua table server scripts use, like RME's Copy Position. */
+export function luaPos(position: Position): string {
+	return `{x = ${position.x}, y = ${position.y}, z = ${position.z}}`;
+}
+
 function copy(text: string) {
 	navigator.clipboard.writeText(text).then(
 		() => toast(`Copied ${text}`),
@@ -77,7 +82,10 @@ const FIND_KINDS: { kind: string; label: string; mapOnly?: boolean }[] = [
 	{ kind: "writeable", label: "Find writeable items" },
 	{ kind: "teleport", label: "Find teleports" },
 	{ kind: "door", label: "Find doors" },
+	{ kind: "corpse", label: "Find corpses" },
 	{ kind: "duplicate", label: "Find duplicated items" },
+	{ kind: "wallsUponWalls", label: "Find walls upon walls" },
+	{ kind: "creature", label: "Find creatures (count monsters and NPCs)" },
 	{ kind: "emptySpawn", label: "Find empty spawns", mapOnly: true },
 ];
 
@@ -256,6 +264,13 @@ export function mapMenus(): { label: string; items: MenuEntry[] }[] {
 						runTool("Clear invalid houses", "clearInvalidHouses"),
 						runTool("Clear modified state", "clearModified"),
 						"-",
+						runTool("Clear action ids…", "clearActionIds", {
+							confirm: "Remove the action id of every item on the map? (Ctrl+Z undoes it.)",
+						}),
+						runTool("Clear unique ids…", "clearUniqueIds", {
+							confirm: "Remove the unique id of every item on the map? (Ctrl+Z undoes it.)",
+						}),
+						"-",
 						{ label: "All map tools…", action: () => (map.dialog = "tools"), disabled: noMap },
 					],
 				},
@@ -363,6 +378,14 @@ export function mapMenus(): { label: string; items: MenuEntry[] }[] {
 					inSelection: true,
 					needsSelection: true,
 				}),
+				runTool("Remove monsters on selection", "removeMonsters", { inSelection: true, needsSelection: true }),
+				runTool("Clear action ids on selection", "clearActionIds", { inSelection: true, needsSelection: true }),
+				runTool("Clear unique ids on selection", "clearUniqueIds", { inSelection: true, needsSelection: true }),
+				{
+					label: "Count monsters on selection",
+					action: () => mapCommands.find({ kind: "creature", inSelection: true }),
+					disabled: noSelection,
+				},
 				"-",
 				generateArea,
 				learnBorder("selection", "Learn border from selection…"),
@@ -665,6 +688,7 @@ export function mapContextMenu(position: Position, tileData: TileData | null, pi
 		{ label: "Cut", keys: keyLabel("cut"), action: mapCommands.cut, disabled: noSelection },
 		{ label: "Copy", keys: keyLabel("copy"), action: mapCommands.copy, disabled: noSelection },
 		{ label: "Copy position", action: () => copy(fmtPos(position)) },
+		{ label: "Copy position as Lua table", action: () => copy(luaPos(position)) },
 		{ label: "Paste here", action: () => edit((id) => MapService.Paste(id, position)) },
 		{ label: "Delete selection", keys: keyLabel("delete"), action: mapCommands.remove, disabled: noSelection },
 		"-",
