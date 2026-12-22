@@ -84,6 +84,7 @@ func (ms *MapService) add(gameMap *otmap.Map, path string, data *mapData) *openM
 	ms.lastID++
 	editor := mapedit.New(gameMap, data.items, data.brushes)
 	editor.Settings = ms.store.EditorSettings()
+	editor.Alike = func(a, b uint16) bool { return ms.looks.same(data, uint32(a), uint32(b)) }
 	editor.RebuildSelection()
 	opened := &openMap{id: ms.lastID, path: path, editor: editor, suggestions: suggest.New()}
 	ms.maps[opened.id] = opened

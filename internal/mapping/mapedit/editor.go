@@ -147,6 +147,9 @@ type Editor struct {
 	// Progress, when set, is called by the map-wide tools as they work
 	// through the map (see progressOver).
 	Progress func(done, total int)
+	// Alike, when set, reports whether two items look alike. Generated ground
+	// only mixes variants that do.
+	Alike func(a, b uint16) bool
 
 	undo []*Action
 	redo []*Action
