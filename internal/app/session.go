@@ -188,6 +188,15 @@ func (s *Session) ItemsOTB() string {
 	return ""
 }
 
+// notRemembered tells that a file was attached or detached but the settings
+// could not keep it (nil when they did).
+func notRemembered(name string, err error) error {
+	if err == nil {
+		return nil
+	}
+	return fmt.Errorf("the change of %s works until the client is closed, but could not be saved for the next time: %w", name, err)
+}
+
 // attachItemsOTB attaches the items.otb at path to the open client ("":
 // detaches it) and remembers it for the client.
 func (s *Session) attachItemsOTB(path string) error {
@@ -201,7 +210,7 @@ func (s *Session) attachItemsOTB(path string) error {
 		return fmt.Errorf("items.otb: %w", err)
 	}
 	s.Changed()
-	return s.rememberOTB(proj.Info().DatPath, path)
+	return notRemembered("items.otb", s.rememberOTB(proj.Info().DatPath, path))
 }
 
 func (s *Session) rememberedOTB(client string) string {
@@ -231,7 +240,7 @@ func (s *Session) attachItemsXML(path string) error {
 		return fmt.Errorf("items.xml: %w", err)
 	}
 	s.Changed()
-	return s.rememberXML(proj.Info().DatPath, path)
+	return notRemembered("items.xml", s.rememberXML(proj.Info().DatPath, path))
 }
 
 func (s *Session) rememberedXML(client string) string {
