@@ -4,7 +4,7 @@ import { clamp } from "../../util/math";
 import { ask, askText, choose } from "../../confirm.svelte";
 import { openContextMenu, type MenuEntry } from "../../menu.svelte";
 import { app, run, toast } from "../../state/app.svelte";
-import { ItemIdsMode, MapService, SpawnFormat, type ItemIDsChoice, type Position } from "../data/api";
+import { ClipboardState, ItemIdsMode, MapService, SpawnFormat, type ItemIDsChoice, type Position } from "../data/api";
 import { chooseItemIds } from "../itemIds.svelte";
 
 /** Whether two file paths name the same file (Windows paths ignore case and slash kind). */
@@ -435,9 +435,16 @@ export const mapCommands = {
 		const id = map.activeId;
 		if (id === null) return;
 		try {
-			const clip = await MapService.ClipboardPreview(id, 0);
-			if (!clip || !(clip.totalTiles || clip.tiles?.length)) {
+			const state = await MapService.ClipboardState(id);
+			if (state === ClipboardState.ClipboardEmpty) {
 				toast("The clipboard is empty: copy a selection first.");
+				return;
+			}
+			if (state === ClipboardState.ClipboardMatch) {
+				const plan = await run("Matching items", () => MapService.MatchClipboard(id));
+				if (!plan) return;
+				map.match = { plan, mapId: id };
+				map.dialog = "matchItems";
 				return;
 			}
 			map.pasting = true;

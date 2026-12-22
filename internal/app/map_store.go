@@ -46,6 +46,17 @@ type mapStoreData struct {
 	// ItemIDs keeps, by map path, whether the map uses server ids (with the
 	// items.otb of the client) or client ids, as chosen when it was opened.
 	ItemIDs map[string]otitems.Mode `json:"itemIds,omitempty"`
+	// ItemMatches keeps the items the user chose for the items of another
+	// server, by pair of servers (see itemMatch) and source id.
+	ItemMatches map[string]map[uint32]ItemChoice `json:"itemMatches,omitempty"`
+}
+
+// ItemChoice is the item chosen for an item of another server.
+type ItemChoice struct {
+	// To is the chosen item (0: leave the item out).
+	To uint32 `json:"to"`
+	// Look is the picture the item had: the choice is only for it.
+	Look string `json:"look"`
 }
 
 type MapStore struct {
@@ -147,6 +158,28 @@ func (st *MapStore) SetMapItemIDs(path string, mode otitems.Mode) error {
 		st.data.ItemIDs = map[string]otitems.Mode{}
 	}
 	st.data.ItemIDs[key] = mode
+	return st.saveLocked()
+}
+
+func (st *MapStore) ItemChoices(servers string) map[uint32]ItemChoice {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	return maps.Clone(st.data.ItemMatches[servers])
+}
+
+// SetItemChoices keeps choices, along with those of other items.
+func (st *MapStore) SetItemChoices(servers string, choices map[uint32]ItemChoice) error {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	kept := st.data.ItemMatches[servers]
+	if kept == nil {
+		kept = map[uint32]ItemChoice{}
+	}
+	maps.Copy(kept, choices)
+	if st.data.ItemMatches == nil {
+		st.data.ItemMatches = map[string]map[uint32]ItemChoice{}
+	}
+	st.data.ItemMatches[servers] = kept
 	return st.saveLocked()
 }
 

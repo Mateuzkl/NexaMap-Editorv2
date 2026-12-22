@@ -179,25 +179,4 @@ func TestMapServiceMultiFloorCutAtAndIncompatibleMode(t *testing.T) {
 			t.Fatalf("floor %d missing after CutAt+Paste", z)
 		}
 	}
-	// Check ClipboardPreview detects ID mode mismatch cleanly.
-	ms.mu.Lock()
-	ms.clipboardMode = otitems.ModeOTB
-	ms.mu.Unlock()
-	if _, err := ms.ClipboardPreview(clientMap.ID, 0); err == nil || !strings.Contains(err.Error(), "different item ID mode") {
-		t.Fatalf("ClipboardPreview mismatch err = %v, want mode mismatch error", err)
-	}
-	if _, err := ms.Paste(clientMap.ID, otmap.Position{X: 40, Y: 40, Z: 7}); err == nil || !strings.Contains(err.Error(), "different item ID mode") {
-		t.Fatalf("Paste mismatch err = %v, want mode mismatch error", err)
-	}
-	// Switching to another client project releases stale clipboard memory cleanly.
-	ms.mu.Lock()
-	ms.clipboardMode = otitems.ModeClient
-	ms.clipboardClient = "other-client.dat"
-	ms.mu.Unlock()
-	if stale, err := ms.ClipboardPreview(clientMap.ID, 0); err != nil || stale != nil {
-		t.Fatalf("ClipboardPreview after client change = %+v, %v; want nil, nil", stale, err)
-	}
-	if ms.clipboard != nil {
-		t.Fatal("stale clipboard from another client was not released")
-	}
 }

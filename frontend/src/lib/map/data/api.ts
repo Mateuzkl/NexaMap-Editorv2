@@ -1,5 +1,6 @@
 export * as MapService from "../../../../bindings/github.com/nekiro/ots-creator/internal/app/mapservice";
 export * as HuntForgeService from "../../../../bindings/github.com/nekiro/ots-creator/internal/app/huntforgeservice";
+export { ClipboardState } from "../../../../bindings/github.com/nekiro/ots-creator/internal/app/models";
 export { Mode as ItemIdsMode } from "../../../../bindings/github.com/nekiro/ots-creator/internal/core/otitems/models";
 export {
 	Mode as HuntMode,
@@ -21,6 +22,10 @@ export type {
 	ItemIDsChoice,
 	ItemIDsPlan,
 	ItemTable,
+	ImportSource,
+	MatchChoice,
+	MatchItem,
+	MatchPlan,
 	MapChange,
 	MapDataConfig,
 	MapInfo,

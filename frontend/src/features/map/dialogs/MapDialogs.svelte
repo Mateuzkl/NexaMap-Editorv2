@@ -7,6 +7,7 @@
 	import ImportMapDialog from "./ImportMapDialog.svelte";
 	import LearnBorderDialog from "./LearnBorderDialog.svelte";
 	import MapToolsDialog from "./MapToolsDialog.svelte";
+	import MatchItemsDialog from "./MatchItemsDialog.svelte";
 	import MinimapExportDialog from "./MinimapExportDialog.svelte";
 	import QuickReplaceDialog from "./QuickReplaceDialog.svelte";
 	import RoomDialog from "./RoomDialog.svelte";
@@ -29,6 +30,7 @@
 	{#if map.dialog === "huntforge"}<HuntForgeDialog />{/if}
 	{#if map.dialog === "learnBorder"}<LearnBorderDialog />{/if}
 	{#if map.dialog === "quickReplace"}<QuickReplaceDialog />{/if}
+	{#if map.dialog === "matchItems" && map.match}<MatchItemsDialog />{/if}
 	{#if map.dialog === "warnings"}<WarningsDialog />{/if}
 	{#if map.dialog === "text" && map.textItem}<TextDialog />{/if}
 {/if}
