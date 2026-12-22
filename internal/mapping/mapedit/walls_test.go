@@ -1117,7 +1117,7 @@ func TestWallPreviewMatchesDrawnPieces(t *testing.T) {
 			}
 			wallsDraw(t, editor, testCase.req)
 			for _, tile := range preview {
-				if got := itemIDs(editor.Map.Tile(tile.Pos)); !slices.Equal(got, tile.Items) {
+				if got := itemIDs32(editor.Map.Tile(tile.Pos)); !slices.Equal(got, tile.Items) {
 					t.Errorf("tile %v: preview %v, drawn %v", tile.Pos, tile.Items, got)
 				}
 			}
@@ -1130,7 +1130,7 @@ func TestWallPreviewWithoutAutomagicShowsFirstPiece(t *testing.T) {
 	editor.Settings.Automagic = false
 	wallsDraw(t, editor, DrawRequest{Kind: KindWall, Name: "full wall", Points: points(at(19, 20))})
 	preview := editor.WallPreview(DrawRequest{Kind: KindWall, Name: "full wall", Points: points(at(20, 20))})
-	if len(preview) != 1 || !slices.Equal(preview[0].Items, []uint16{fullWallBase + wallPole}) {
+	if len(preview) != 1 || !slices.Equal(preview[0].Items, []uint32{fullWallBase + wallPole}) {
 		t.Fatalf("preview %v, want the pole without automagic", preview)
 	}
 }
@@ -1140,7 +1140,7 @@ func TestDecorationPreviewFollowsWallsBelow(t *testing.T) {
 	wallsDraw(t, editor, DrawRequest{Kind: KindWall, Name: "full wall", Rect: rect(20, 20, 22, 20)})
 	req := DrawRequest{Kind: KindWall, Name: "ivy", Points: points(at(21, 20), at(21, 21))}
 	preview := editor.WallPreview(req)
-	want := map[otmap.Position][]uint16{at(21, 20): {ivyBase + wallHorizontal}, at(21, 21): nil}
+	want := map[otmap.Position][]uint32{at(21, 20): {ivyBase + wallHorizontal}, at(21, 21): nil}
 	if len(preview) != len(want) {
 		t.Fatalf("preview %v", preview)
 	}

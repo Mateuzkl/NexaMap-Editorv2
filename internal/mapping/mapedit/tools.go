@@ -112,7 +112,7 @@ func (e *Editor) Find(query FindQuery) ([]FindResult, bool) {
 				if creature.NPC {
 					detail = "npc"
 				}
-				results = append(results, FindResult{Pos: pos, Name: creature.Name, Detail: detail})
+				results = append(results, FindResult{Pos: pos, Name: creature.Name, Detail: detail, Creature: true})
 				if len(results) >= limit {
 					more = true
 					return

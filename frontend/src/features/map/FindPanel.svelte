@@ -251,7 +251,8 @@
 								/><span class="cn">{creature.name}</span><button
 									class="x"
 									title="Remove"
-									onclick={() => (creatures = creatures.filter((other) => other.name !== creature.name))}
+									onclick={() =>
+										(creatures = creatures.filter((other) => other.name !== creature.name))}
 									><Icon name="close" size={10} /></button
 								></span
 							>

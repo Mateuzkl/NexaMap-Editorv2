@@ -486,7 +486,7 @@ func (e *Editor) takeThinNeighbors(tx *Tx, brush *GroundBrush, area, painted *po
 			}
 			tile := tx.Edit(c.pos)
 			e.cleanBorders(tile)
-			tile.Ground = e.newItem(brush.items.pick(e.rng))
+			tile.Ground = e.newItem(uint32(brush.items.pick(e.rng)))
 			painted.add(c.pos)
 			area.add(c.pos)
 			taken.add(c.pos)

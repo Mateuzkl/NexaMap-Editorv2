@@ -3,6 +3,7 @@ import { ALPHA, COLORS, LABEL_COLORS, LIMITS, PLAY, ZOOM } from "../constants";
 import { labelText, wrapText } from "../editor/itemText";
 import { wholePixelRatio } from "./labels";
 import { nameAnchor } from "./creatureTop";
+import { itemPattern } from "../data/things";
 import { TOP_ORDER } from "../data/items";
 import type { QuadBatch } from "./quadBatch";
 import type { FrameResult, Scene } from "./scene";
@@ -206,7 +207,11 @@ function labelCreatures(overlay: Overlay): void {
 					? looks.outfits.get(creature.lookType)
 					: null;
 			const mount = creature.mount && look && look.patternZ > 1 ? looks.outfits.get(creature.mount) : null;
-			const anchor = nameAnchor(creature, { look, mount }, sprites, spriteSize);
+			const pattern =
+				creature.lookItem && look
+					? itemPattern(look, items.flags[creature.lookItem], items.bits, 0, 0, x, y, z)
+					: undefined;
+			const anchor = nameAnchor(creature, { look, mount }, sprites, spriteSize, pattern);
 			result.labels.push({
 				x: camera.tileX(x, z) + tilePx / 2 - (anchor.left + elevation) * scale,
 				y: camera.tileY(y, z) - (anchor.up + elevation) * scale - 2,

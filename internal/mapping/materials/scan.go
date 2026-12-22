@@ -36,7 +36,11 @@ var (
 	reKeyValue = regexp.MustCompile(`(\w+)\s*=\s*(\d+)`)
 	// reLuaToken finds comments, and strings so that a "--" inside one is
 	// not taken for a comment.
-	reLuaToken = regexp.MustCompile(`(?s)--\[\[.*?\]\]|--[^\n]*|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'`)
+	reLuaToken = regexp.MustCompile(`(?s)--\[\[.*?\]\]|--\[=\[.*?\]=\]|--[^\n]*|\[\[.*?\]\]|\[=\[.*?\]=\]|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'`)
+	// reOwnedOutfit finds the outfit of a named table: alpha.outfit = {..}.
+	reOwnedOutfit = regexp.MustCompile(`(?s)\b(\w+)\s*[.:]\s*(?:outfit|look)\s*(?:=|\()\s*\{(.*?)\}`)
+	// reLuaRegister finds the table a creature is registered with.
+	reLuaRegister = regexp.MustCompile(`:\s*register\s*\(\s*(\w+)\s*\)`)
 )
 
 // luaString matches a quoted string; the other quote may be in it
@@ -288,7 +292,8 @@ func luaCreatures(script string) []*CreatureType {
 }
 
 // luaCreatureCalls returns the creatures a script creates by name, each
-// with the outfit set between its creation and the next one.
+// with the outfit of the table it is registered with, or else the one set
+// between its creation and the next one.
 func luaCreatureCalls(script string) []*CreatureType {
 	type call struct {
 		start int
@@ -308,10 +313,34 @@ func luaCreatureCalls(script string) []*CreatureType {
 		if i+1 < len(calls) {
 			end = calls[i+1].start
 		}
-		creature.Outfit = luaOutfit(script[creature.start:end])
+		creature.Outfit = luaRegisteredOutfit(script, creature.start, end)
+		if !creature.Outfit.Visible() {
+			creature.Outfit = luaOutfit(script[creature.start:end])
+		}
 		out[i] = creature.CreatureType
 	}
 	return out
+}
+
+// luaRegisteredOutfit returns the outfit of the table that the creature
+// created at start (the next one at end) is registered with: the last one
+// set before that, also when the table is filled before the creation.
+func luaRegisteredOutfit(script string, start, end int) Outfit {
+	register := reLuaRegister.FindStringSubmatchIndex(script[start:end])
+	if register == nil {
+		return Outfit{}
+	}
+	table := script[start+register[2] : start+register[3]]
+	var found Outfit
+	for _, match := range reOwnedOutfit.FindAllStringSubmatch(script[:start+register[0]], -1) {
+		if match[1] != table {
+			continue
+		}
+		if outfit := luaOutfitTable(match[2]); outfit.Visible() {
+			found = outfit
+		}
+	}
+	return found
 }
 
 func withoutLuaComments(script string) string {

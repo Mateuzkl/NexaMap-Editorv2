@@ -94,6 +94,14 @@ func testEditor(t *testing.T) *Editor {
 
 func at(x, y int) otmap.Position { return posAt(x, y, 7) }
 
+func itemIDs32(t *otmap.Tile) []uint32 {
+	var ids []uint32
+	for _, id := range itemIDs(t) {
+		ids = append(ids, uint32(id))
+	}
+	return ids
+}
+
 func itemIDs(t *otmap.Tile) []uint16 {
 	if t == nil {
 		return nil

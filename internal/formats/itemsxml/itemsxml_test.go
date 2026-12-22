@@ -67,7 +67,7 @@ func TestEncodeEditsAndAdds(t *testing.T) {
 	coin, _ := file.Get(2160)
 	coin.Name = `gold & "silver"`
 	coin.SetAttribute("Weight", "25")
-	got := string(file.Encode(Changes{Items: map[uint16]*Item{
+	got := string(file.Encode(Changes{Items: map[uint32]*Item{
 		2160: coin,
 		102:  {Name: "mud"},
 		2161: {Name: "new item", Attributes: []Attribute{{Key: "weight", Value: "1"}}},
@@ -104,7 +104,7 @@ func TestEncodeEditsAndAdds(t *testing.T) {
 
 func TestEncodeFirstItemOfEmptyFile(t *testing.T) {
 	file := parse(t, "<items>\r\n</items>\r\n")
-	got := string(file.Encode(Changes{Items: map[uint16]*Item{7: {Name: "seven"}, 5: {Name: "five"}}}))
+	got := string(file.Encode(Changes{Items: map[uint32]*Item{7: {Name: "seven"}, 5: {Name: "five"}}}))
 	want := "<items>\r\n\t<item id=\"5\" name=\"five\" />\r\n\t<item id=\"7\" name=\"seven\" />\r\n</items>\r\n"
 	if got != want {
 		t.Fatalf("got %q", got)
@@ -114,9 +114,9 @@ func TestEncodeFirstItemOfEmptyFile(t *testing.T) {
 func TestEncodeMoves(t *testing.T) {
 	file := parse(t, sample)
 	// 102 and 2160 swap, 100 moves onto 104 (whose item is gone).
-	got := string(file.Encode(Changes{Moves: map[uint16]uint16{102: 2160, 2160: 102, 100: 104}}))
+	got := string(file.Encode(Changes{Moves: map[uint32]uint32{102: 2160, 2160: 102, 100: 104}}))
 	again := parse(t, got)
-	for id, name := range map[uint16]string{101: "earth", 102: "crystal coin", 103: "earth", 104: "void", 2160: "earth"} {
+	for id, name := range map[uint32]string{101: "earth", 102: "crystal coin", 103: "earth", 104: "void", 2160: "earth"} {
 		item, ok := again.Get(id)
 		if !ok || item.Name != name {
 			t.Fatalf("%d: %+v\n%s", id, item, got)
@@ -135,8 +135,8 @@ func TestEncodeRemoves(t *testing.T) {
 	// 102 splits the earth range, 2160 goes with its children, and 100 is
 	// set too, so it stays.
 	got := string(file.Encode(Changes{
-		Items:   map[uint16]*Item{100: {Name: "new void"}},
-		Removes: map[uint16]bool{100: true, 102: true, 2160: true, 3000: true},
+		Items:   map[uint32]*Item{100: {Name: "new void"}},
+		Removes: map[uint32]bool{100: true, 102: true, 2160: true, 3000: true},
 	}))
 	want := `<?xml version="1.0" encoding="ISO-8859-1"?>
 <items>
@@ -157,8 +157,28 @@ func TestLatin1(t *testing.T) {
 	if item.Name != "café" {
 		t.Fatalf("name %q", item.Name)
 	}
-	got := string(file.Encode(Changes{Items: map[uint16]*Item{2: {Name: "thé"}}}))
+	got := string(file.Encode(Changes{Items: map[uint32]*Item{2: {Name: "thé"}}}))
 	if !strings.Contains(got, "name=\"caf\xe9\"") || !strings.Contains(got, "name=\"th\xe9\"") {
 		t.Fatalf("got %q", got)
+	}
+}
+
+// Ids have 32 bits: a large one is not another item's id cut to 16 bits.
+func TestLargeIDs(t *testing.T) {
+	file, err := Parse([]byte("<items>\n\t<item id=\"4464\" name=\"small\"/>\n\t<item fromid=\"70000\" toid=\"70001\" name=\"large\"/>\n\t<item fromid=\"1\" toid=\"4294967295\" name=\"typo\"/>\n</items>\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if item, ok := file.Get(70000); !ok || item.Name != "large" {
+		t.Fatalf("70000 = %+v %v", item, ok)
+	}
+	if file.MaxID() != 70001 || file.Has(5) {
+		t.Fatalf("max %d, the mistyped range must be left alone", file.MaxID())
+	}
+	got := string(file.Encode(Changes{Items: map[uint32]*Item{70001: {Name: "edited"}, 3_000_000_000: {Name: "huge"}}}))
+	for _, want := range []string{`<item id="4464" name="small"/>`, `<item id="70000" name="large"/>`, `<item id="70001" name="edited"/>`, `<item id="3000000000" name="huge"/>`, `toid="4294967295" name="typo"/>`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("%s missing in\n%s", want, got)
+		}
 	}
 }

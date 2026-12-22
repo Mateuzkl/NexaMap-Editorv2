@@ -61,6 +61,28 @@ function stackPattern(count: number): [number, number] {
 	return [3, 1];
 }
 
+/** The pattern an item is drawn with: by its fluid, hook side, count or position. */
+export function itemPattern(
+	look: Look,
+	itemFlags: number,
+	bits: Scene["items"]["bits"],
+	subtype: number,
+	hookSide: number,
+	x: number,
+	y: number,
+	z: number,
+): [number, number, number] {
+	const patternZ = z % look.patternZ;
+	if (itemFlags & ((bits.splash ?? 0) | (bits.fluidContainer ?? 0))) {
+		const fluidColor = subtype % 8;
+		return [(fluidColor % 4) % look.patternX, Math.floor(fluidColor / 4) % look.patternY, patternZ];
+	}
+	if (look.flags & AF.hangable && hookSide) return [Math.min(hookSide, look.patternX - 1), 0, patternZ];
+	if (itemFlags & (bits.stackable ?? 0) && look.patternX === 4 && look.patternY === 2)
+		return [...stackPattern(subtype), patternZ];
+	return [x % look.patternX, y % look.patternY, patternZ];
+}
+
 export class ThingDrawer {
 	constructor(
 		private batch: QuadBatch,
@@ -77,8 +99,6 @@ export class ThingDrawer {
 		const items = scene.items;
 		const bits = items.bits;
 		const metaBit = bits.meta ?? 0;
-		const fluidBits = (bits.splash ?? 0) | (bits.fluidContainer ?? 0);
-		const stackBit = bits.stackable ?? 0;
 		const time = scene.opts.animation ? scene.time : 0;
 
 		const drawItem: DrawItem = (itemId, subtype, x, y, z, screenX, screenY, red, green, blue, alpha, hookSide) => {
@@ -107,21 +127,7 @@ export class ThingDrawer {
 				]);
 				return 0;
 			}
-			let patternX = 0;
-			let patternY = 0;
-			if (itemFlags & fluidBits) {
-				const fluidColor = subtype % 8;
-				patternX = (fluidColor % 4) % look.patternX;
-				patternY = Math.floor(fluidColor / 4) % look.patternY;
-			} else if (look.flags & AF.hangable && hookSide) {
-				patternX = Math.min(hookSide, look.patternX - 1);
-			} else if (itemFlags & stackBit && look.patternX === 4 && look.patternY === 2) {
-				[patternX, patternY] = stackPattern(subtype);
-			} else {
-				patternX = x % look.patternX;
-				patternY = y % look.patternY;
-			}
-			const patternZ = z % look.patternZ;
+			const [patternX, patternY, patternZ] = itemPattern(look, itemFlags, bits, subtype, hookSide, x, y, z);
 			let frame = 0;
 			if (look.frames > 1) {
 				status.animated = scene.opts.animation || status.animated;
@@ -180,8 +186,12 @@ export class ThingDrawer {
 				status.pending = true;
 				return;
 			}
-			// No outfit, or one the client has nothing to draw for: a square.
-			if (!look || !look.sprites.some(Boolean)) {
+			const mountLook =
+				creature.mount && look && look.patternZ > 1 ? scene.looks.outfits.get(creature.mount) : null;
+			if (mountLook === undefined) status.pending = true;
+			// No outfit, or one the client has nothing to draw for (nor for its
+			// mount): a square.
+			if (!look || !(look.sprites.some(Boolean) || mountLook?.sprites.some(Boolean))) {
 				const color = creature.npc ? COLORS.unknownNpc : COLORS.unknownMonster;
 				this.batch.rect(screenX + tilePx * 0.25, screenY + tilePx * 0.25, tilePx * 0.5, tilePx * 0.5, [
 					color[0],
@@ -195,47 +205,43 @@ export class ThingDrawer {
 			let mounted = 0;
 			let outfitX = screenX - look.offsetX * scale;
 			let outfitY = screenY - look.offsetY * scale;
-			if (creature.mount && look.patternZ > 1) {
-				const mount = scene.looks.outfits.get(creature.mount);
-				if (mount === undefined) status.pending = true;
-				else if (mount) {
-					// Creature::internalDraw: the point moves back by the mount's
-					// displacement, the mount is drawn there (less its displacement
-					// again), and the rider at the point plus its own displacement,
-					// so the rider ends up back by the mount's displacement.
-					const [mountFrames, mountFrame] = animationOf(
-						mount,
-						footPhase,
-						Math.min(direction, mount.patternX - 1),
-						0,
-					);
-					this.drawLook(
-						scene,
-						mountFrames,
-						Math.min(direction, mount.patternX - 1),
-						0,
-						0,
-						mountFrame,
-						screenX - 2 * mount.offsetX * scale,
-						screenY - 2 * mount.offsetY * scale,
-						tilePx,
-						shade,
-						shade,
-						shade,
-						alpha,
-						mount.layers > 1
-							? {
-									head: creature.mountHead,
-									body: creature.mountBody,
-									legs: creature.mountLegs,
-									feet: creature.mountFeet,
-								}
-							: null,
-					);
-					mounted = 1;
-					outfitX = screenX - mount.offsetX * scale;
-					outfitY = screenY - mount.offsetY * scale;
-				}
+			if (mountLook) {
+				// Creature::internalDraw: the point moves back by the mount's
+				// displacement, the mount is drawn there (less its displacement
+				// again), and the rider at the point plus its own displacement,
+				// so the rider ends up back by the mount's displacement.
+				const [mountFrames, mountFrame] = animationOf(
+					mountLook,
+					footPhase,
+					Math.min(direction, mountLook.patternX - 1),
+					0,
+				);
+				this.drawLook(
+					scene,
+					mountFrames,
+					Math.min(direction, mountLook.patternX - 1),
+					0,
+					0,
+					mountFrame,
+					screenX - 2 * mountLook.offsetX * scale,
+					screenY - 2 * mountLook.offsetY * scale,
+					tilePx,
+					shade,
+					shade,
+					shade,
+					alpha,
+					mountLook.layers > 1
+						? {
+								head: creature.mountHead,
+								body: creature.mountBody,
+								legs: creature.mountLegs,
+								feet: creature.mountFeet,
+							}
+						: null,
+				);
+				mounted = 1;
+				outfitX = screenX - mountLook.offsetX * scale;
+				outfitY = screenY - mountLook.offsetY * scale;
 			}
 			const colors = look.layers > 1 ? creature : null;
 			const [frames, frame] = animationOf(look, footPhase, direction, mounted);

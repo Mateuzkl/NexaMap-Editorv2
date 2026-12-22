@@ -25,20 +25,20 @@ type itemsOTB struct {
 	data []byte
 	info OTBInfo
 	// servers maps the client ids on disk to their server ids.
-	servers map[uint16]uint16
+	servers map[uint32]uint32
 }
 
 // serverIDs maps client ids to the first server item that is not
 // deprecated of each.
-func serverIDs(items []*itemsotb.Item) map[uint16]uint16 {
-	servers := make(map[uint16]uint16, len(items))
+func serverIDs(items []*itemsotb.Item) map[uint32]uint32 {
+	servers := make(map[uint32]uint32, len(items))
 	for _, item := range items {
-		clientID := item.ClientID()
+		clientID := item.ClientID32()
 		if item.Deprecated() || clientID == 0 {
 			continue
 		}
 		if _, ok := servers[clientID]; !ok {
-			servers[clientID] = item.ServerID()
+			servers[clientID] = item.ServerID32()
 		}
 	}
 	return servers
@@ -129,7 +129,7 @@ func (p *Project) OTBPreview() (OTBReport, error) {
 // OTBServerIDs returns the server ids the attached items.otb gives the
 // client items once compiled (as OTBPreview, without writing). Client
 // items it does not map are left out.
-func (p *Project) OTBServerIDs(clientIDs []uint32) (map[uint32]uint16, error) {
+func (p *Project) OTBServerIDs(clientIDs []uint32) (map[uint32]uint32, error) {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
 	if p.otb == nil {
@@ -143,14 +143,14 @@ func (p *Project) OTBServerIDs(clientIDs []uint32) (map[uint32]uint16, error) {
 	for _, id := range clientIDs {
 		wanted[id] = true
 	}
-	found := map[uint32]uint16{}
+	found := map[uint32]uint32{}
 	for _, item := range synced.Items {
-		clientID := uint32(item.ClientID())
+		clientID := item.ClientID32()
 		if item.Deprecated() || !wanted[clientID] {
 			continue
 		}
 		if _, ok := found[clientID]; !ok {
-			found[clientID] = item.ServerID()
+			found[clientID] = item.ServerID32()
 		}
 	}
 	return found, nil

@@ -62,24 +62,29 @@ export interface NameAnchor {
 	up: number;
 }
 
-/** Where the name of a creature goes: over what is drawn for it (see drawCreature in ../data/things). */
+/** Where the name of a creature goes: over what is drawn for it (see drawCreature in ../data/things);
+ * itemPattern is the pattern of an item look. */
 export function nameAnchor(
 	creature: CreatureData,
 	{ look, mount }: CreatureLooks,
 	sprites: SpriteCache,
 	size: number,
+	itemPattern: [number, number, number] = [0, 0, 0],
 ): NameAnchor {
 	if (!look) return { left: 0, up: 0 };
 	if (creature.lookItem) {
-		return { left: look.offsetX, up: visibleTop(look, 0, 0, 0, sprites, size) + look.offsetY };
+		return { left: look.offsetX, up: visibleTop(look, ...itemPattern, sprites, size) + look.offsetY };
 	}
 	const direction = Math.min(creature.dir, look.patternX - 1);
 	const mounted = mount && look.patternZ > 1 ? 1 : 0;
 	let up = visibleTop(look, direction, 0, mounted, sprites, size);
-	for (const addon of [1, 2]) {
-		if (creature.addons & addon && look.patternY > addon)
+	// Addon n (bit n-1) is drawn with pattern y n.
+	for (let addon = 1; addon < look.patternY; addon++) {
+		if (creature.addons & (1 << (addon - 1)))
 			up = Math.max(up, visibleTop(look, direction, addon, mounted, sprites, size));
 	}
-	const displaced = mounted ? mount! : look;
-	return { left: displaced.offsetX, up: up + displaced.offsetY };
+	if (!mounted) return { left: look.offsetX, up: up + look.offsetY };
+	// The mount is drawn back by twice its displacement, the rider by once.
+	const mountTop = visibleTop(mount!, Math.min(direction, mount!.patternX - 1), 0, 0, sprites, size);
+	return { left: mount!.offsetX, up: Math.max(up + mount!.offsetY, mountTop && mountTop + 2 * mount!.offsetY) };
 }

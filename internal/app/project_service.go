@@ -116,7 +116,7 @@ func (ps *ProjectService) ItemsOTBPreview() (project.OTBReport, error) {
 
 // ItemServerIDs returns the server ids the attached items.otb gives the
 // client items once compiled.
-func (ps *ProjectService) ItemServerIDs(clientIDs []uint32) (map[uint32]uint16, error) {
+func (ps *ProjectService) ItemServerIDs(clientIDs []uint32) (map[uint32]uint32, error) {
 	proj, err := ps.session.Project()
 	if err != nil {
 		return nil, err

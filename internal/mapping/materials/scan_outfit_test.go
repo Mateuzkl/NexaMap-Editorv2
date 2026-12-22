@@ -92,3 +92,41 @@ func TestScanXMLOutfitForms(t *testing.T) {
 		}
 	}
 }
+
+func TestScanLuaOutfitOfTheRegisteredTable(t *testing.T) {
+	found := scanByName(t, map[string]string{
+		// The tables are filled before the creatures are created.
+		"monster/before.lua": "local alpha = {}\nalpha.outfit = {lookType = 21}\n" +
+			"local a = Game.createMonsterType(\"Alpha\")\na:register(alpha)\n" +
+			"local beta = {}\nbeta.outfit = {lookType = 22}\n" +
+			"local b = Game.createMonsterType(\"Beta\")\nb:register(beta)\n",
+		// One name used again for every creature.
+		"monster/again.lua": "local mType = Game.createMonsterType(\"One\")\nlocal monster = {}\nmonster.outfit = {lookType = 31}\nmType:register(monster)\n" +
+			"mType = Game.createMonsterType(\"Two\")\nmonster = {}\nmonster.outfit = {lookType = 32}\nmType:register(monster)\n",
+	})
+	for name, look := range map[string]uint16{"Alpha": 21, "Beta": 22, "One": 31, "Two": 32} {
+		if got := found[name]; got == nil || got.Outfit.LookType != look {
+			t.Errorf("%s = %+v, want look %d", name, got, look)
+		}
+	}
+}
+
+func TestScanLuaLongStringsAreNotComments(t *testing.T) {
+	found := scanByName(t, map[string]string{
+		"monster/long.lua": "local mType = Game.createMonsterType(\"Long\")\nlocal note = [[--]]; monster.outfit = {lookType = 21}\n" +
+			"--[=[ monster.outfit = {lookType = 1} ]=]\nmType:register(monster)\n",
+	})
+	if got := found["Long"]; got == nil || got.Outfit.LookType != 21 {
+		t.Fatalf("Long = %+v, want look 21", got)
+	}
+}
+
+func TestScanXMLAddonList(t *testing.T) {
+	found := scanByName(t, map[string]string{
+		"monster/list.xml": `<monster name="List"><look type="5" addons="1,3"/></monster>`,
+		"monster/mask.xml": `<monster name="Mask"><look type="5" addon="3"/></monster>`,
+	})
+	if found["List"].Outfit.Addons != 5 || found["Mask"].Outfit.Addons != 3 {
+		t.Fatalf("addons %d and %d, want 5 and 3", found["List"].Outfit.Addons, found["Mask"].Outfit.Addons)
+	}
+}

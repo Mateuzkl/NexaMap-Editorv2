@@ -502,7 +502,7 @@ func (e *Editor) removeJoined(tile *otmap.Tile, kind *joinedKind) {
 // PreviewTile is what a brush would put on a tile.
 type PreviewTile struct {
 	Pos   otmap.Position `json:"pos"`
-	Items []uint16       `json:"items"`
+	Items []uint32       `json:"items"`
 }
 
 // WallPreview returns the pieces a wall request would place, without
@@ -543,17 +543,17 @@ func (e *Editor) WallPreview(req DrawRequest) []PreviewTile {
 }
 
 // addedItems returns the items of after that before does not have.
-func addedItems(before, after *otmap.Tile) []uint16 {
+func addedItems(before, after *otmap.Tile) []uint32 {
 	if after == nil {
 		return nil
 	}
-	had := map[uint16]int{}
+	had := map[uint32]int{}
 	if before != nil {
 		for _, item := range before.Items {
 			had[item.ID]++
 		}
 	}
-	var added []uint16
+	var added []uint32
 	for _, item := range after.Items {
 		if had[item.ID] > 0 {
 			had[item.ID]--

@@ -193,7 +193,7 @@ type thingView struct {
 	FrameGroups []groupView    `json:"frameGroups"`
 	// ServerID is the id the attached items.otb gives an item once
 	// save_client runs; the map uses server ids.
-	ServerID   uint16 `json:"serverId,omitempty"`
+	ServerID   uint32 `json:"serverId,omitempty"`
 	ServerNote string `json:"serverIdNote,omitempty"`
 	// ItemsXML is the entry of an item in the attached items.xml.
 	ItemsXML *project.XMLItem `json:"itemsXml,omitempty"`

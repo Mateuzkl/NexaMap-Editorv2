@@ -259,7 +259,7 @@ func TestXMLFollowsMoves(t *testing.T) {
 		t.Fatalf("report %+v", report)
 	}
 	file, text := readXML(t, path)
-	for id, name := range map[uint16]string{100: "moved sword", 101: "earth", 103: "earth", 104: "void", 105: "last"} {
+	for id, name := range map[uint32]string{100: "moved sword", 101: "earth", 103: "earth", 104: "void", 105: "last"} {
 		if item, ok := file.Get(id); !ok || item.Name != name {
 			t.Fatalf("%d: %+v\n%s", id, item, text)
 		}

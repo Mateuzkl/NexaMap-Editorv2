@@ -131,7 +131,7 @@ func TestFindByCreatureNamesMatchesWholeNames(t *testing.T) {
 		t.Fatalf("Find(creature names rat) = %+v, want only the Rat: no Cave Rat and no item", found)
 	}
 
-	found, _ = e.Find(FindQuery{CreatureNames: []string{"Cave Rat"}, IDs: []uint16{stoneID}})
+	found, _ = e.Find(FindQuery{CreatureNames: []string{"Cave Rat"}, IDs: []uint32{stoneID}})
 	want = []FindResult{
 		{Pos: at(1, 1), Name: "Cave Rat", Detail: "monster", Creature: true},
 		{Pos: at(1, 1), ID: stoneID, Name: "item"},

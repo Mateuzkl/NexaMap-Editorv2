@@ -116,7 +116,7 @@ func (r XMLReport) Changed() bool { return r.Edited+r.Added+r.Updated+r.Moved+r.
 type XMLItem struct {
 	// ID is the id of the item in items.xml once compiled; 0 when the
 	// items.otb gives the item no server id.
-	ID uint16 `json:"id"`
+	ID uint32 `json:"id"`
 	// Exists tells that the file on disk has the entry.
 	Exists bool          `json:"exists"`
 	Item   itemsxml.Item `json:"item"`
@@ -401,13 +401,10 @@ func (p *Project) baseItem(diskID uint32) *thing.Thing {
 // xmlDiskEntry returns the entry the file on disk has for the item with a
 // client id on disk, and its id in the file (0: the items.otb does not map
 // the item).
-func (p *Project) xmlDiskEntry(diskID uint32) (*itemsxml.Item, uint16) {
-	if diskID > maxServerID {
-		return nil, 0
-	}
-	id := uint16(diskID)
+func (p *Project) xmlDiskEntry(diskID uint32) (*itemsxml.Item, uint32) {
+	id := diskID
 	if p.otb != nil {
-		id = p.otb.servers[uint16(diskID)]
+		id = p.otb.servers[diskID]
 	}
 	if id == 0 {
 		return nil, 0
@@ -433,14 +430,11 @@ func (p *Project) ItemXML(clientID uint32) (XMLItem, error) {
 	view := XMLItem{ID: id, Exists: onDisk != nil}
 	switch {
 	case p.otb == nil:
-		view.ID = 0
-		if clientID <= maxServerID {
-			view.ID = uint16(clientID)
-		}
+		view.ID = clientID
 	case id == 0:
 		// A new item: the server id compiling will give it.
-		if synced, _, err := p.syncOTB(); err == nil && clientID <= maxServerID {
-			view.ID = serverIDs(synced.Items)[uint16(clientID)]
+		if synced, _, err := p.syncOTB(); err == nil {
+			view.ID = serverIDs(synced.Items)[clientID]
 		}
 	}
 	if edited := p.xmlEdits[disk]; edited != nil {
@@ -598,7 +592,7 @@ func (p *Project) XMLPreview() (XMLReport, error) {
 // caller holds the lock.
 func (p *Project) planXML() (itemsxml.Changes, XMLReport) {
 	var report XMLReport
-	changes := itemsxml.Changes{Items: map[uint16]*itemsxml.Item{}, Removes: map[uint16]bool{}}
+	changes := itemsxml.Changes{Items: map[uint32]*itemsxml.Item{}, Removes: map[uint32]bool{}}
 	file := p.xml.file
 	current := func(disk uint32) uint32 {
 		if to, ok := p.moves[disk]; ok {
@@ -607,12 +601,7 @@ func (p *Project) planXML() (itemsxml.Changes, XMLReport) {
 		return disk
 	}
 	// finalID gives the id in the written file of the item at a client id.
-	finalID := func(clientID uint32) uint16 {
-		if clientID > maxServerID {
-			return 0
-		}
-		return uint16(clientID)
-	}
+	finalID := func(clientID uint32) uint32 { return clientID }
 	// planned holds the items (ids on disk) whose edits are planned already.
 	var planned map[uint32]bool
 	if p.otb != nil {
@@ -622,28 +611,23 @@ func (p *Project) planXML() (itemsxml.Changes, XMLReport) {
 			return changes, report
 		}
 		servers := serverIDs(synced.Items)
-		finalID = func(clientID uint32) uint16 {
-			if clientID > maxServerID {
-				return 0
-			}
-			return servers[uint16(clientID)]
-		}
+		finalID = func(clientID uint32) uint32 { return servers[clientID] }
 		// The new server items are the ones the sync appended.
 		for _, item := range synced.Items[len(p.otb.file.Items):] {
-			if id := item.ServerID(); !file.Has(id) {
-				object := p.things.Get(thing.CategoryItem, uint32(item.ClientID()))
+			if id := item.ServerID32(); !file.Has(id) {
+				object := p.things.Get(thing.CategoryItem, item.ClientID32())
 				changes.Items[id] = &itemsxml.Item{Name: thingName(object)}
 				report.Added++
 			}
 		}
 	} else {
-		changes.Moves = map[uint16]uint16{}
+		changes.Moves = map[uint32]uint32{}
 		for from, to := range p.moves {
-			if from > maxServerID || to > maxServerID || from == to {
+			if from == to {
 				continue
 			}
-			changes.Moves[uint16(from)] = uint16(to)
-			if file.Has(uint16(from)) {
+			changes.Moves[from] = to
+			if file.Has(from) {
 				report.Moved++
 			}
 		}
@@ -681,7 +665,7 @@ func (p *Project) planClientItems(changes itemsxml.Changes, report *XMLReport, r
 	planned := map[uint32]bool{}
 	mapping := p.xml.mapping
 	onDisk := invertMoves(p.moves)
-	first, last := thing.CategoryItem.MinID(), min(p.things.MaxID(thing.CategoryItem), maxServerID)
+	first, last := thing.CategoryItem.MinID(), p.things.MaxID(thing.CategoryItem)
 	for id := first; id <= last; id++ {
 		object := p.things.Get(thing.CategoryItem, id)
 		if object == nil {
@@ -692,10 +676,10 @@ func (p *Project) planClientItems(changes itemsxml.Changes, report *XMLReport, r
 			disk = original
 		}
 		base := p.baseItem(disk)
-		if base == object || disk > maxServerID || removed[disk] {
+		if base == object || removed[disk] {
 			continue
 		}
-		existing, _ := p.xml.file.Get(uint16(disk))
+		existing, _ := p.xml.file.Get(disk)
 		edited := p.xmlEdits[disk].Clone()
 		after := mappedAttributes(mapping, object)
 		if base == nil {
@@ -712,7 +696,7 @@ func (p *Project) planClientItems(changes itemsxml.Changes, report *XMLReport, r
 					}
 				}
 			}
-			changes.Items[uint16(id)] = item
+			changes.Items[id] = item
 			planned[disk] = true
 			report.Added++
 			continue
@@ -739,7 +723,7 @@ func (p *Project) planClientItems(changes itemsxml.Changes, report *XMLReport, r
 			now.apply(item)
 		}
 		if changed && (existing == nil || !item.Equal(existing)) {
-			changes.Items[uint16(id)] = item
+			changes.Items[id] = item
 			planned[disk] = true
 			report.Updated++
 		}
@@ -755,7 +739,7 @@ func (p *Project) planRemovedItems(changes itemsxml.Changes, report *XMLReport, 
 	removed := map[uint32]bool{}
 	for i, base := range p.base {
 		disk := thing.CategoryItem.MinID() + uint32(i)
-		if disk > maxServerID || blankThing(base) {
+		if blankThing(base) {
 			continue
 		}
 		now := current(disk)
@@ -769,10 +753,7 @@ func (p *Project) planRemovedItems(changes itemsxml.Changes, report *XMLReport, 
 		}
 		if p.otb == nil {
 			// The entry follows a moved item first: it is dropped where it moves.
-			id = 0
-			if now <= maxServerID {
-				id = uint16(now)
-			}
+			id = now
 		}
 		if id != 0 && !changes.Removes[id] {
 			changes.Removes[id] = true

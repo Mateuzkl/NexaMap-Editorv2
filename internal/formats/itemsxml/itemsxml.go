@@ -17,6 +17,11 @@ import (
 
 var ErrNoItems = errors.New("items.xml: no <items> element")
 
+// maxRange is the most ids one <item fromid toid> element can cover: ids have
+// 32 bits, so a mistyped range could have billions. A larger one keeps its
+// bytes and is not shown.
+const maxRange = 1 << 20
+
 // Field is an attribute of an <item> element other than its ids, name,
 // article and plural (editorsuffix, for example).
 type Field struct {
@@ -100,7 +105,7 @@ func (item *Item) RemoveAttribute(key string) {
 
 // entry is one <item> element: a single id or a range sharing its data.
 type entry struct {
-	from, to   uint16
+	from, to   uint32
 	start, end int // the element in File.data
 	item       *Item
 }
@@ -110,7 +115,7 @@ type entry struct {
 type File struct {
 	data    []byte
 	entries []*entry
-	byID    map[uint16]*entry
+	byID    map[uint32]*entry
 	// latin1 is set for a file that is not UTF-8: its bytes are read and
 	// written as ISO-8859-1.
 	latin1 bool
@@ -119,12 +124,12 @@ type File struct {
 	indent   string
 	newline  string
 	selfEnd  string
-	maxID    uint16
+	maxID    uint32
 	numItems int
 }
 
 func Parse(data []byte) (*File, error) {
-	file := &File{data: data, byID: map[uint16]*entry{}, closing: len(data), indent: "\t", newline: "\n", selfEnd: " />"}
+	file := &File{data: data, byID: map[uint32]*entry{}, closing: len(data), indent: "\t", newline: "\n", selfEnd: " />"}
 	// Text written to a file that declares another charset stays in it.
 	prolog := bytes.ToLower(data[:min(len(data), 200)])
 	declared := bytes.Contains(prolog, []byte("encoding=")) && !bytes.Contains(prolog, []byte("utf-8"))
@@ -257,23 +262,27 @@ func (f *File) attribute(element xml.StartElement) Attribute {
 }
 
 func (f *File) add(added *entry) {
-	if added.from == 0 {
+	if added.from == 0 || added.to-added.from >= maxRange {
 		return
 	}
 	f.entries = append(f.entries, added)
 	f.numItems += int(added.to-added.from) + 1
 	f.maxID = max(f.maxID, added.to)
-	for id := uint32(added.from); id <= uint32(added.to); id++ {
-		if _, ok := f.byID[uint16(id)]; !ok {
-			f.byID[uint16(id)] = added
+	for wide := uint64(added.from); wide <= uint64(added.to); wide++ {
+		id := uint32(wide)
+		if _, ok := f.byID[id]; !ok {
+			f.byID[id] = added
 		}
 	}
 }
 
-func parseRange(id, from, to string) (uint16, uint16) {
-	parse := func(text string) uint16 {
-		number, _ := strconv.ParseUint(strings.TrimSpace(text), 10, 16)
-		return uint16(number)
+func parseRange(id, from, to string) (uint32, uint32) {
+	parse := func(text string) uint32 {
+		number, err := strconv.ParseUint(strings.TrimSpace(text), 10, 32)
+		if err != nil {
+			return 0
+		}
+		return uint32(number)
 	}
 	if id != "" {
 		single := parse(id)
@@ -302,11 +311,11 @@ func (f *File) Data() []byte { return f.data }
 
 // Items is the number of item ids the file describes, MaxID the highest.
 func (f *File) Items() int    { return f.numItems }
-func (f *File) MaxID() uint16 { return f.maxID }
+func (f *File) MaxID() uint32 { return f.maxID }
 
 // Get returns a copy of the data of an item id, false when the file has
 // none.
-func (f *File) Get(id uint16) (*Item, bool) {
+func (f *File) Get(id uint32) (*Item, bool) {
 	found, ok := f.byID[id]
 	if !ok {
 		return nil, false
@@ -314,7 +323,7 @@ func (f *File) Get(id uint16) (*Item, bool) {
 	return found.item.Clone(), true
 }
 
-func (f *File) Has(id uint16) bool {
+func (f *File) Has(id uint32) bool {
 	_, ok := f.byID[id]
 	return ok
 }
@@ -323,29 +332,29 @@ func (f *File) Has(id uint16) bool {
 type Changes struct {
 	// Moves gives items new ids (old to new). An item at an id that
 	// another one moves to, and that does not move itself, is dropped.
-	Moves map[uint16]uint16
+	Moves map[uint32]uint32
 	// Items sets the data of the items at these ids (the ids after Moves),
 	// adding the ones the file does not have.
-	Items map[uint16]*Item
+	Items map[uint32]*Item
 	// Removes drops the items at these ids (the ids after Moves); an id
 	// that Items sets too is set, not dropped.
-	Removes map[uint16]bool
+	Removes map[uint32]bool
 }
 
 // Encode returns the file with the changes applied. Elements of items that
 // do not change keep their bytes.
 func (f *File) Encode(changes Changes) []byte {
-	dropped := map[uint16]bool{}
+	dropped := map[uint32]bool{}
 	for from, to := range changes.Moves {
 		if _, moves := changes.Moves[to]; !moves && from != to {
 			dropped[to] = true
 		}
 	}
-	pending := map[uint16]*Item{}
+	pending := map[uint32]*Item{}
 	for id, item := range changes.Items {
 		pending[id] = item
 	}
-	removed := map[uint16]bool{}
+	removed := map[uint32]bool{}
 	for id := range changes.Removes {
 		if _, set := pending[id]; !set {
 			removed[id] = true
@@ -355,7 +364,7 @@ func (f *File) Encode(changes Changes) []byte {
 	// anchors are the ends of the elements new items can follow, by the
 	// highest id of the element.
 	type anchor struct {
-		id uint16
+		id uint32
 		at int
 	}
 	var anchors []anchor
@@ -377,14 +386,14 @@ func (f *File) Encode(changes Changes) []byte {
 		}
 		anchors = append(anchors, anchor{id: highest, at: current.end})
 	}
-	added := make([]uint16, 0, len(pending))
+	added := make([]uint32, 0, len(pending))
 	for id := range pending {
 		added = append(added, id)
 	}
 	slices.Sort(added)
 	for _, id := range added {
 		// A new item follows the element with the highest id below it.
-		at, best := -1, uint16(0)
+		at, best := -1, uint32(0)
 		for _, candidate := range anchors {
 			if candidate.id < id && candidate.id >= best {
 				at, best = candidate.at, candidate.id
@@ -427,11 +436,11 @@ func (f *File) Encode(changes Changes) []byte {
 type piece struct {
 	at, end int
 	text    string
-	maxID   uint16
+	maxID   uint32
 }
 
 type run struct {
-	from, to uint16
+	from, to uint32
 	item     *Item
 }
 
@@ -439,14 +448,15 @@ type run struct {
 // sharing their data. changed is false when the entry stays as it is. It
 // takes the items it writes out of pending; removed ids (after moves) are
 // left out.
-func (f *File) rewrite(current *entry, moves map[uint16]uint16, dropped, removed map[uint16]bool, pending map[uint16]*Item) (runs []run, changed bool) {
-	for id := uint32(current.from); id <= uint32(current.to); id++ {
-		target, moved := moves[uint16(id)]
+func (f *File) rewrite(current *entry, moves map[uint32]uint32, dropped, removed map[uint32]bool, pending map[uint32]*Item) (runs []run, changed bool) {
+	for wide := uint64(current.from); wide <= uint64(current.to); wide++ {
+		id := uint32(wide)
+		target, moved := moves[id]
 		if !moved {
-			target = uint16(id)
+			target = id
 		}
 		_, edited := pending[target]
-		if (moved && target != uint16(id)) || edited || dropped[uint16(id)] || removed[target] {
+		if (moved && target != id) || edited || dropped[id] || removed[target] {
 			changed = true
 			break
 		}
@@ -454,13 +464,14 @@ func (f *File) rewrite(current *entry, moves map[uint16]uint16, dropped, removed
 	if !changed {
 		return nil, false
 	}
-	for id := uint32(current.from); id <= uint32(current.to); id++ {
-		target, moved := moves[uint16(id)]
+	for wide := uint64(current.from); wide <= uint64(current.to); wide++ {
+		id := uint32(wide)
+		target, moved := moves[id]
 		if !moved {
-			if dropped[uint16(id)] {
+			if dropped[id] {
 				continue
 			}
-			target = uint16(id)
+			target = id
 		}
 		if removed[target] {
 			continue
@@ -515,14 +526,14 @@ func (f *File) lineBefore(offset int, text string) string {
 	return f.indent + text + f.newline
 }
 
-func (f *File) element(from, to uint16, item *Item) string {
+func (f *File) element(from, to uint32, item *Item) string {
 	var out strings.Builder
 	out.WriteString("<item")
 	if from == to {
-		f.attr(&out, "id", strconv.Itoa(int(from)))
+		f.attr(&out, "id", strconv.FormatUint(uint64(from), 10))
 	} else {
-		f.attr(&out, "fromid", strconv.Itoa(int(from)))
-		f.attr(&out, "toid", strconv.Itoa(int(to)))
+		f.attr(&out, "fromid", strconv.FormatUint(uint64(from), 10))
+		f.attr(&out, "toid", strconv.FormatUint(uint64(to), 10))
 	}
 	if item.Article != "" {
 		f.attr(&out, "article", item.Article)

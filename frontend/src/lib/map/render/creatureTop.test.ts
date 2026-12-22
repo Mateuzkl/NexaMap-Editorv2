@@ -86,6 +86,21 @@ describe("nameAnchor", () => {
 		expect(nameAnchor(creature({ addons: 1 }), { look: outfit, mount: null }, sprites, SIZE).up).toBe(2);
 	});
 
+	it("clears a mount taller than its rider", () => {
+		const rider = look([1], { patternZ: 2, sprites: [1, 1] });
+		const mount = look([1, 2], { offsetY: 3 });
+		const sprites = cache({ 1: 0, 2: 24 });
+		expect(nameAnchor(creature({ mount: 9 }), { look: rider, mount }, sprites, SIZE).up).toBe(14);
+	});
+
+	it("measures the pattern an item look is drawn with", () => {
+		const item = look([1, 2], { patternX: 2, sprites: [1, 2, 1, 3] });
+		const sprites = cache({ 1: 0, 2: 0, 3: 24 });
+		const looks = { look: item, mount: null };
+		expect(nameAnchor(creature({ lookItem: 5 }), looks, sprites, SIZE, [0, 0, 0]).up).toBe(32);
+		expect(nameAnchor(creature({ lookItem: 5 }), looks, sprites, SIZE, [1, 0, 0]).up).toBe(8);
+	});
+
 	it("stays over the tile without a look", () => {
 		expect(nameAnchor(creature(), { look: null, mount: null }, cache({}), SIZE)).toEqual({ left: 0, up: 0 });
 	});
