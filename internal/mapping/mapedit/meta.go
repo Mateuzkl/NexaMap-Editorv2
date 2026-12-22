@@ -240,7 +240,8 @@ func (e *Editor) ImportItems(source *otmap.Map, options ImportOptions, ids *Item
 		imported := sourceTile.Clone()
 		if ids != nil {
 			imported.Ground, imported.Items = ids.stack(imported.Ground, imported.Items)
-			if imported.Empty() {
+			// Everything on it is left out: it only clears a tile it replaces.
+			if imported.Empty() && (!options.Replace || e.Map.Tile(targetPos) == nil) {
 				return
 			}
 		}

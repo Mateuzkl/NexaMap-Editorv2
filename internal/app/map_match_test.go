@@ -127,7 +127,11 @@ func TestPasteFromAnotherServer(t *testing.T) {
 
 	session.Set(clientB)
 	ms.forgetClient()
-	if ms.clipboardData != nil {
+	// Set runs it in the background too.
+	ms.mu.Lock()
+	kept := ms.clipboardData
+	ms.mu.Unlock()
+	if kept != nil {
 		t.Fatal("the clipboard keeps the closed client in memory")
 	}
 	target := newClientMap(t, ms)
