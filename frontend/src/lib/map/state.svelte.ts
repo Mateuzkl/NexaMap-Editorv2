@@ -51,6 +51,7 @@ export type MapDialog =
 	| "text"
 	| "collab"
 	| "huntforge"
+	| "room"
 	| "learnBorder"
 	| "quickReplace"
 	| null;
@@ -211,6 +212,17 @@ class MapState {
 	loading = $state<{ name: string; step: string; percent: number; title?: string; cancel?: () => void } | null>(null);
 
 	readonly active = $derived<MapInfo | null>(this.maps.find((open) => open.id === this.activeId) ?? null);
+
+	// Empty drags can still be cleared even when the area generator hides the box.
+	readonly canDeselect = $derived(!!(this.active?.selection || this.active?.selectionBox));
+
+	readonly roomBox = $derived.by(() => {
+		const box = this.active?.selectionBox;
+		if (!box || box.from.z !== this.floor) return null;
+		const width = box.to.x - box.from.x + 1;
+		const height = box.to.y - box.from.y + 1;
+		return width >= 5 && height >= 5 && width <= 128 && height <= 128 ? box : null;
+	});
 
 	get cam(): Camera {
 		const id = this.activeId;

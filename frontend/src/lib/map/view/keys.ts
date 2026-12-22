@@ -233,7 +233,7 @@ export function mapShortcut(event: KeyboardEvent): boolean {
 			if (map.pick) return run(() => (map.pick = null));
 			if (map.pasting) return run(() => (map.pasting = false));
 			if (map.tool === "brush") return run(() => (map.tool = "select"));
-			if (map.active?.selection) return run(mapCommands.clearSelection);
+			if (map.canDeselect) return run(mapCommands.clearSelection);
 			if (map.findOpen) return run(() => ((map.findOpen = false), (map.results = null)));
 			if (map.focus) return run(() => mapCommands.inspect(null));
 			return false;

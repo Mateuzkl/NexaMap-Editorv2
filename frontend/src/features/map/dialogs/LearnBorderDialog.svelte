@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onDestroy, onMount } from "svelte";
+	import { onDestroy, onMount, tick } from "svelte";
 	import { DialogService, errorMessage } from "../../../lib/api";
 	import {
 		MapService,
@@ -34,6 +34,8 @@
 	const DIAGS = ["dnw", "dne", "dsw", "dse"];
 	const PREVIEW_EDGES = ["n", "e", "s", "w", "cnw", "cne", "csw", "cse", "dnw", "dne", "dsw", "dse"];
 
+	type MapBorderDraft = { index: number; edge: string; edges: Partial<Record<string, number>> };
+
 	const hasSelection = $derived((map.active?.selection ?? 0) > 0);
 	let mode = $state<"selection" | "map">(
 		map.learnBorderMode === "map" || !(map.active?.selection ?? 0) ? "map" : "selection",
@@ -61,6 +63,9 @@
 	let minEdges = $state(4);
 	let mapBorders = $state<AutoLearnedBorder[]>([]);
 	let selectedMapIdx = $state<Set<number>>(new Set());
+	let mapEdit = $state<MapBorderDraft | null>(null);
+	let mapList = $state<HTMLDivElement>();
+	let mapListScroll = 0;
 
 	let mounted = true;
 	let reqSeq = 0;
@@ -84,6 +89,8 @@
 	);
 
 	const chosenMapBorders = $derived(visibleMapBorders.filter(({ idx }) => selectedMapIdx.has(idx)).map(({ b }) => b));
+	const mapEditCount = $derived(Object.values(mapEdit?.edges ?? {}).filter((id) => (id ?? 0) > 0).length);
+	const invalidMapEditId = $derived(Object.values(mapEdit?.edges ?? {}).find((id) => (id ?? 0) > 0xffff));
 
 	function applyTransition(idx: number) {
 		transitionIdx = idx;
@@ -159,6 +166,39 @@
 		if (id > 0) next[edge] = id;
 		else delete next[edge];
 		edges = next;
+	}
+
+	function editMapBorder(index: number, edge?: string) {
+		const edges = { ...mapBorders[index].edges };
+		mapListScroll = mapList?.scrollTop ?? 0;
+		mapEdit = { index, edge: edge ?? PREVIEW_EDGES.find((part) => (edges[part] ?? 0) > 0) ?? "n", edges };
+	}
+
+	function setMapEdge(edge: string, id: number) {
+		if (!mapEdit) return;
+		if (id > 0) mapEdit.edges[edge] = id;
+		else delete mapEdit.edges[edge];
+	}
+
+	async function closeMapEdit() {
+		const index = mapEdit?.index;
+		mapEdit = null;
+		await tick();
+		if (mapList) {
+			mapList.scrollTop = mapListScroll;
+			mapList.querySelector<HTMLElement>(`[data-edit-border="${index}"]`)?.focus({ preventScroll: true });
+		}
+	}
+
+	function saveMapEdit() {
+		if (!mapEdit || !mapEditCount || invalidMapEditId !== undefined) return;
+		const { index, edges } = mapEdit;
+		mapBorders[index] = { ...mapBorders[index], edges: { ...edges }, assignedCount: mapEditCount };
+		if (mapEditCount < minEdges) {
+			if (selectedMapIdx.has(index)) toggleMapBorder(index);
+			toast(`Edited border hidden by the ${minEdges}+ filter. Lower Min edges to see it and select it again.`);
+		}
+		void closeMapEdit();
 	}
 
 	function toggleMapBorder(idx: number) {
@@ -274,6 +314,10 @@
 	}
 
 	function close() {
+		if (mapEdit) {
+			void closeMapEdit();
+			return;
+		}
 		map.dialog = null;
 	}
 
@@ -283,12 +327,31 @@
 	});
 </script>
 
+{#snippet mapEdgeSlot(edge: string, draft: MapBorderDraft)}
+	{@const id = draft.edges[edge] ?? 0}
+	<button
+		class="lb-slot"
+		class:on={draft.edge === edge}
+		aria-pressed={draft.edge === edge}
+		aria-label="{EDGE_LABELS[edge]}{id ? ` · ID ${id}` : ' · empty'}"
+		onclick={() => (draft.edge = edge)}
+	>
+		{#if id > 0}
+			<ItemIcon {id} size={32} crisp />
+		{:else}
+			<span class="lb-dash">—</span>
+		{/if}
+		<small>{edge.toUpperCase()}</small>
+		{#if id > 0}<span class="lb-id">{id}</span>{/if}
+	</button>
+{/snippet}
+
 <Dialog title="Learn Borders (Selection & Whole Map)" width={860} onclose={close}>
 	<div class="lb-tabs">
 		<button
 			class="lb-tab"
 			class:on={mode === "selection"}
-			disabled={!hasSelection}
+			disabled={!hasSelection || mapEdit !== null}
 			onclick={() => switchMode("selection")}
 		>
 			Selection (Single Border Editor)
@@ -462,6 +525,64 @@
 				</div>
 			</div>
 		{/if}
+	{:else if mapEdit}
+		{@const draft = mapEdit}
+		{@const border = mapBorders[draft.index]}
+		<div class="lb-wrap">
+			<div class="lb-top">
+				<strong>Edit border · {border.name || `Ground ${border.groundIds?.[0] ?? ""}`}</strong>
+				<span class="lb-meta">{mapEditCount}/12 assigned edges</span>
+			</div>
+			<div class="lb-main">
+				<div class="lb-grids">
+					<div class="lb-sub">Edges and corners</div>
+					<div class="lb-grid3">
+						{#each GRID_3X3 as edge}
+							{#if edge === null}
+								<div class="lb-center">
+									<ItemIcon id={border.groundIds?.[0] ?? 0} size={32} crisp />
+									<span>Ground</span>
+								</div>
+							{:else}
+								{@render mapEdgeSlot(edge, draft)}
+							{/if}
+						{/each}
+					</div>
+					<div class="lb-sub">Diagonal inner corners</div>
+					<div class="lb-grid4">
+						{#each DIAGS as edge}
+							{@render mapEdgeSlot(edge, draft)}
+						{/each}
+					</div>
+				</div>
+				<div class="lb-side">
+					<div class="lb-box">
+						<h4>Slot: {EDGE_LABELS[draft.edge]} ({draft.edge})</h4>
+						<div class="lb-row">
+							{#key draft.edge}
+								<ItemPicker
+									value={draft.edges[draft.edge] ?? 0}
+									placeholder="Search or type an item ID…"
+									onchange={(id) => setMapEdge(draft.edge, id)}
+								/>
+							{/key}
+							<button
+								class="t-btn"
+								disabled={!draft.edges[draft.edge]}
+								onclick={() => setMapEdge(draft.edge, 0)}
+							>
+								Clear
+							</button>
+						</div>
+						{#if invalidMapEditId !== undefined}
+							<p class="lb-note lb-err">Item {invalidMapEditId} exceeds the border ID limit of 65535.</p>
+						{:else if mapEditCount === 0}
+							<p class="lb-note">Assign at least one edge to save this border.</p>
+						{/if}
+					</div>
+				</div>
+			</div>
+		</div>
 	{:else}
 		<div class="lb-wrap">
 			<div class="lb-top">
@@ -472,6 +593,7 @@
 				<label class="lb-inline">
 					<span>Min edges:</span>
 					<select class="t-input lb-minsel" bind:value={minEdges}>
+						<option value={1}>1+</option>
 						<option value={2}>2+</option>
 						<option value={4}>4+</option>
 						<option value={8}>8+</option>
@@ -507,7 +629,7 @@
 						<b>Only unconfigured</b>.
 					</div>
 				{:else}
-					<div class="lb-map-list">
+					<div class="lb-map-list" bind:this={mapList}>
 						{#each visibleMapBorders as { b, idx } (idx)}
 							<div class="lb-map-row" class:on={selectedMapIdx.has(idx)}>
 								<input
@@ -527,20 +649,39 @@
 											{b.assignedCount}/12 edges
 										</span>
 										<span class="lb-badge">{b.align}</span>
-										<span class="lb-badge">{Math.round(b.confidence * 100)}%</span>
+										{#if PREVIEW_EDGES.some((edge) => b.edges?.[edge] !== mapReport?.borders?.[idx]?.edges?.[edge])}
+											<span class="lb-badge">Edited</span>
+										{:else}
+											<span class="lb-badge">{Math.round(b.confidence * 100)}%</span>
+										{/if}
 										<small>{b.groundIds?.length ?? 0} ground ID(s) · {b.contacts} hits</small>
 									</div>
 									<div class="lb-strip">
 										{#each PREVIEW_EDGES as edge}
 											{@const eid = b.edges?.[edge] ?? 0}
 											{#if eid > 0}
-												<span class="lb-mini" title="{edge.toUpperCase()}: #{eid}">
+												<button
+													class="lb-mini"
+													title="{EDGE_LABELS[edge]} · ID {eid}"
+													aria-label="Edit {EDGE_LABELS[edge]} edge of {b.name}, item {eid}"
+													disabled={saving}
+													onclick={() => editMapBorder(idx, edge)}
+												>
 													<ItemIcon id={eid} size={20} crisp />
-												</span>
+												</button>
 											{/if}
 										{/each}
 									</div>
 								</div>
+								<button
+									class="t-btn"
+									aria-label="Edit border {b.name}"
+									data-edit-border={idx}
+									disabled={saving}
+									onclick={() => editMapBorder(idx)}
+								>
+									Edit
+								</button>
 							</div>
 						{/each}
 					</div>
@@ -550,7 +691,17 @@
 	{/if}
 
 	{#snippet footer()}
-		{#if mode === "selection"}
+		{#if mapEdit}
+			<span class="grow"></span>
+			<button class="t-btn" onclick={closeMapEdit}>Cancel</button>
+			<button
+				class="t-btn primary"
+				disabled={!mapEditCount || invalidMapEditId !== undefined}
+				onclick={saveMapEdit}
+			>
+				Save edits
+			</button>
+		{:else if mode === "selection"}
 			<button class="t-btn" disabled={saving || assignedCount === 0} onclick={exportXML}>Export RME XML…</button>
 			<span class="grow"></span>
 			<button class="t-btn primary" disabled={saving || assignedCount === 0} onclick={saveToEditor}>
@@ -569,7 +720,7 @@
 				{saving ? "Applying…" : `Apply ${chosenMapBorders.length} to NexaMap (Active now)`}
 			</button>
 		{/if}
-		<button class="t-btn" onclick={close}>Close</button>
+		{#if !mapEdit}<button class="t-btn" onclick={close}>Close</button>{/if}
 	{/snippet}
 </Dialog>
 
@@ -822,9 +973,14 @@
 		place-items: center;
 		width: 24px;
 		height: 24px;
+		padding: 0;
+		cursor: pointer;
 		border-radius: 4px;
 		background: rgba(0, 0, 0, 0.35);
 		border: 1px solid rgba(255, 255, 255, 0.07);
+	}
+	.lb-mini:hover {
+		border-color: var(--accent, #7c4df2);
 	}
 	.lb-empty {
 		padding: 28px 14px;

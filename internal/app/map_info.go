@@ -21,18 +21,19 @@ type MapInfo struct {
 	RedoLabel string       `json:"redoLabel"`
 	Tiles     int          `json:"tiles"`
 	// Floors has a bit set for every floor with tiles.
-	Floors    uint16              `json:"floors"`
-	Props     mapedit.Properties  `json:"props"`
-	Selection int                 `json:"selection"`
-	SelMin    otmap.Position      `json:"selMin"`
-	SelMax    otmap.Position      `json:"selMax"`
-	Rev       uint64              `json:"rev"`
-	Bounds    [4]int              `json:"bounds"`
-	HasBounds bool                `json:"hasBounds"`
-	Towns     []*otmap.Town       `json:"towns"`
-	Houses    []mapedit.HouseInfo `json:"houses"`
-	Waypoints []*otmap.Waypoint   `json:"waypoints"`
-	Zones     []otmap.Zone        `json:"zones"`
+	Floors       uint16              `json:"floors"`
+	Props        mapedit.Properties  `json:"props"`
+	Selection    int                 `json:"selection"`
+	SelectionBox *mapedit.Rect       `json:"selectionBox,omitempty"`
+	SelMin       otmap.Position      `json:"selMin"`
+	SelMax       otmap.Position      `json:"selMax"`
+	Rev          uint64              `json:"rev"`
+	Bounds       [4]int              `json:"bounds"`
+	HasBounds    bool                `json:"hasBounds"`
+	Towns        []*otmap.Town       `json:"towns"`
+	Houses       []mapedit.HouseInfo `json:"houses"`
+	Waypoints    []*otmap.Waypoint   `json:"waypoints"`
+	Zones        []otmap.Zone        `json:"zones"`
 }
 
 // info describes a map; meta adds bounds, towns, houses, waypoints and
@@ -57,6 +58,7 @@ func (ms *MapService) info(opened *openMap, meta bool) MapInfo {
 		}
 	}
 	info.SelMin, info.SelMax, _ = editor.SelectionBounds()
+	info.SelectionBox = editor.SelectionBox()
 	if meta {
 		minX, minY, maxX, maxY, ok := editor.Map.Bounds()
 		info.Bounds, info.HasBounds = [4]int{minX, minY, maxX, maxY}, ok

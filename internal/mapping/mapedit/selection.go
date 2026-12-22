@@ -37,6 +37,7 @@ func (e *Editor) syncSelection(pos otmap.Position) {
 }
 
 func (e *Editor) RebuildSelection() {
+	e.selectionBox = nil
 	e.selectedPositions = map[otmap.Position]struct{}{}
 	e.selectionFloor = -1
 	e.Map.EachStored(func(pos otmap.Position, tile *otmap.Tile) {
@@ -70,7 +71,17 @@ func (e *Editor) SelectionBounds() (lowest, highest otmap.Position, ok bool) {
 	return lowest, highest, !first
 }
 
+// SelectionBox reports a plain drag, including any unpainted part. A new
+// selection or a map edit invalidates it. It never creates clipboard tiles.
+func (e *Editor) SelectionBox() *Rect {
+	if e.selectionBoxRev != e.Map.Rev {
+		return nil
+	}
+	return e.selectionBox
+}
+
 func (e *Editor) ClearSelection() {
+	e.selectionBox = nil
 	e.selectionFloor = -1
 	if len(e.selectedPositions) == 0 {
 		return
@@ -111,6 +122,10 @@ func (e *Editor) SelectRect(area Rect, floors string, add, remove, compensate bo
 		})
 	}
 	tx.Commit()
+	if !add && !remove && floors == FloorsCurrent && area.From.Z == area.To.Z && area.From.Z <= otmap.MaxFloor {
+		e.selectionBox = &Rect{From: posAt(x0, y0, z), To: posAt(x1, y1, z)}
+		e.selectionBoxRev = e.Map.Rev
+	}
 	if len(e.selectedPositions) == 0 {
 		e.selectionFloor = -1
 	} else if !add && !remove {

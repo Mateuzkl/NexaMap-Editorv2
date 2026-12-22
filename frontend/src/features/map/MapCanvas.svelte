@@ -152,6 +152,17 @@
 			creatures: map.palette?.creatures,
 			direction: map.direction,
 		});
+		const box = map.roomBox;
+		if (box && !drag && !map.pasting && !map.pick && map.tool === "select") {
+			rects.push({
+				x0: box.from.x,
+				y0: box.from.y,
+				x1: box.to.x,
+				y1: box.to.y,
+				z: box.from.z,
+				...PREVIEW_COLORS.selectionBox,
+			});
+		}
 		if (completion) {
 			for (const part of completion.parts) {
 				ghosts.push({ x: part.pos.x, y: part.pos.y, z: part.pos.z, ids: [part.item] });
@@ -847,6 +858,8 @@
 			map.shape,
 			map.fill,
 			map.pasting,
+			map.roomBox,
+			map.pick,
 			map.active?.houses,
 			map.active?.waypoints,
 			map.active?.towns,

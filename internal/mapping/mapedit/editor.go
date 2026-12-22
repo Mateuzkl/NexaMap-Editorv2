@@ -159,9 +159,12 @@ type Editor struct {
 	selectedPositions map[otmap.Position]struct{}
 	// selectionFloor remembers the camera floor of the active selection (-1: unset).
 	selectionFloor int
-	replace        strokeReplace
-	peekScratch    otmap.Tile
-	peekItems      [32]otmap.Item
+	// The last single-floor marquee also includes empty positions.
+	selectionBox    *Rect
+	selectionBoxRev uint64
+	replace         strokeReplace
+	peekScratch     otmap.Tile
+	peekItems       [32]otmap.Item
 	// observer sees the changes of a shared map (see shared.go); foreign is
 	// set when other editors changed the map since the last save.
 	observer func(Commit)
@@ -348,6 +351,7 @@ func (e *Editor) BeginCap(label string, stroke int64, capacity int) *Tx {
 // BeginSelection starts a change that is not recorded in the history
 // (selection only).
 func (e *Editor) BeginSelection() *Tx {
+	e.selectionBox = nil
 	tx := e.Begin("Select", 0)
 	tx.noUndo = true
 	return tx
